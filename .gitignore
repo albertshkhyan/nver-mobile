@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Nvér specs: a separate repository, kept current by .claude/specs_sync.py
+/specs/

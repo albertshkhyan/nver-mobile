@@ -1,0 +1,357 @@
+/**
+ * A mock of the Nvér API for development, used while the test server is not available
+ * (EXPO_PUBLIC_API_MOCK=1, development builds only — see src/lib/api/client.ts).
+ *
+ * It answers in the shapes and with the error codes of the Backend Results:
+ * T-00-06 (registration, code), T-00-07 (login, refresh, logout), T-00-08 ("Forgot password"),
+ * T-01-06 (profile), T-02-07 (create a gift request), T-02-08 (list and details).
+ * Its data lives in memory: it starts again from the seed below when the app reloads.
+ *
+ * Test accounts (password for both: password123):
+ *   anna@nver.test   — verified, with gift requests
+ *   new@nver.test    — never verified: login answers EMAIL_NOT_VERIFIED and opens the code screen
+ * Every e-mail code is 123456.
+ */
+
+export const MOCK_PASSWORD = 'password123';
+export const MOCK_CODE = '123456';
+
+export type MockResponse = { status: number; body?: unknown; headers?: Record<string, string> };
+
+type User = {
+  id: string;
+  fullName: string;
+  email: string;
+  password: string;
+  verified: boolean;
+};
+
+type GiftRequest = Record<string, unknown> & {
+  id: string;
+  customerId: string;
+  status: string;
+  createdAt: string;
+};
+
+const PENDING = ['registered', 'in_progress', 'approved', 'preparing', 'ready_for_pickup'];
+
+let seq = 0;
+const uuid = () => {
+  seq += 1;
+  const hex = (Date.now().toString(16) + seq.toString(16).padStart(8, '0')).slice(-12).padStart(12, '0');
+  return `00000000-0000-4000-8000-${hex}`;
+};
+
+function daysFromToday(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function seedUsers(): Map<string, User> {
+  const users: User[] = [
+    { id: '00000000-0000-4000-8000-00000000a001', fullName: 'Anna Petrosyan', email: 'anna@nver.test', password: MOCK_PASSWORD, verified: true },
+    { id: '00000000-0000-4000-8000-00000000a002', fullName: 'New Customer', email: 'new@nver.test', password: MOCK_PASSWORD, verified: false },
+  ];
+  return new Map(users.map((u) => [u.email, u]));
+}
+
+function seedGiftRequests(): GiftRequest[] {
+  const anna = '00000000-0000-4000-8000-00000000a001';
+  const base = {
+    customerId: anna,
+    occasionOther: null,
+    recipientRelationOther: null,
+    recipientGender: null,
+    hobbies: null,
+    avoid: null,
+    inspirationText: null,
+    inspirationLinks: [],
+    photos: [],
+    hasUnreadMessage: false,
+  };
+  return [
+    { ...base, id: '00000000-0000-4000-8000-00000000b001', status: 'registered', occasion: 'anniversary', occasionDate: daysFromToday(80), recipientRelation: 'partner', recipientAge: 34, likes: 'Jazz and old cameras', tier: 'signature', createdAt: '2026-11-20T10:00:00.000Z' },
+    { ...base, id: '00000000-0000-4000-8000-00000000b002', status: 'in_progress', occasion: 'birthday', occasionDate: daysFromToday(40), recipientRelation: 'parent', recipientAge: 58, recipientGender: 'female', likes: 'Gardening', tier: 'classic', createdAt: '2026-11-15T10:00:00.000Z' },
+    { ...base, id: '00000000-0000-4000-8000-00000000b003', status: 'ready_for_pickup', occasion: 'other', occasionOther: 'Promotion', occasionDate: daysFromToday(10), recipientRelation: 'colleague', recipientAge: 41, likes: 'Coffee', tier: 'prestige', createdAt: '2026-11-01T10:00:00.000Z' },
+    { ...base, id: '00000000-0000-4000-8000-00000000b004', status: 'completed', occasion: 'wedding', occasionDate: '2026-10-12', recipientRelation: 'friend', recipientAge: 30, likes: 'Travel', tier: 'signature', createdAt: '2026-09-20T10:00:00.000Z' },
+  ];
+}
+
+const state = {
+  users: seedUsers(),
+  giftRequests: seedGiftRequests(),
+  /** refreshToken → e-mail; removed at logout. */
+  refreshTokens: new Map<string, string>(),
+  /** Accounts whose password-reset code is still good (no expiry or tries in the mock). */
+  resetCodes: new Set<string>(),
+};
+
+/** Back to the seed — for tests. */
+export function resetMockServer() {
+  state.users = seedUsers();
+  state.giftRequests = seedGiftRequests();
+  state.refreshTokens.clear();
+  state.resetCodes.clear();
+}
+
+// ---- answers -------------------------------------------------------------------------------
+
+function error(status: number, code: string, path: string, details?: unknown): MockResponse {
+  return {
+    status,
+    body: {
+      statusCode: status,
+      code,
+      message: code,
+      ...(details ? { details } : {}),
+      requestId: 'mock',
+      path,
+      timestamp: new Date().toISOString(),
+    },
+  };
+}
+
+const ok = (body?: unknown, status = 200): MockResponse => ({ status, body });
+
+/**
+ * The access token names the account, so it stays valid across reloads of the app:
+ * a login stored on the phone keeps working against a freshly started mock.
+ */
+const accessTokenFor = (email: string) => `mock-access.${email}`;
+
+function loginAnswer(user: User) {
+  const refreshToken = `mock-refresh.${user.email}.${uuid()}`;
+  state.refreshTokens.set(refreshToken, user.email);
+  return {
+    accessToken: accessTokenFor(user.email),
+    accessTokenExpiresIn: 900,
+    refreshToken,
+    user: { id: user.id, fullName: user.fullName, email: user.email },
+  };
+}
+
+/** The account of a refresh token, also one issued before the app reloaded (the mock forgets). */
+function userOfRefreshToken(token: unknown): User | undefined {
+  if (typeof token !== 'string' || !token.startsWith('mock-refresh.')) return undefined;
+  const email = state.refreshTokens.get(token) ?? token.split('.').slice(1, -1).join('.');
+  return state.users.get(email);
+}
+
+function authUser(authorization: string | undefined): User | undefined {
+  const token = authorization?.replace(/^Bearer /, '');
+  if (!token?.startsWith('mock-access.')) return undefined;
+  return state.users.get(token.slice('mock-access.'.length));
+}
+
+const isEmail = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const isCode = (v: unknown): v is string => typeof v === 'string' && /^\d{6}$/.test(v);
+const isPassword = (v: unknown, min = 8): v is string =>
+  typeof v === 'string' && v.length >= min && v.length <= 128;
+const nameOk = (v: unknown): v is string =>
+  typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= 255;
+
+function listItem(g: GiftRequest) {
+  return {
+    id: g.id,
+    status: g.status,
+    group: PENDING.includes(g.status) ? 'pending' : 'history',
+    occasion: g.occasion,
+    occasionOther: g.occasionOther ?? null,
+    recipientRelation: g.recipientRelation,
+    recipientRelationOther: g.recipientRelationOther ?? null,
+    occasionDate: g.occasionDate,
+    hasUnreadMessage: g.hasUnreadMessage ?? false,
+    createdAt: g.createdAt,
+  };
+}
+
+function details(g: GiftRequest) {
+  const { customerId: _c, hasUnreadMessage: _h, ...rest } = g;
+  return rest;
+}
+
+const OCCASIONS = ['birthday', 'anniversary', 'wedding', 'new_baby', 'graduation', 'holiday', 'thank_you', 'corporate', 'other'];
+const RELATIONS = ['partner', 'parent', 'child', 'sibling', 'friend', 'colleague', 'client', 'other'];
+const TIERS = ['classic', 'signature', 'prestige'];
+
+/** The checks of T-02-07 that the mock repeats; details lists each field with its errors. */
+function validateGiftRequest(b: Record<string, unknown>): Record<string, string[]> {
+  const e: Record<string, string[]> = {};
+  const add = (f: string, m: string) => (e[f] ??= []).push(m);
+  const trimmed = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  if (!OCCASIONS.includes(b.occasion as string)) add('occasion', 'must be one of the occasions');
+  if (b.occasion === 'other') {
+    const t = trimmed(b.occasionOther);
+    if (t.length < 1 || t.length > 100) add('occasionOther', 'must be 1 to 100 characters');
+  } else if (b.occasionOther != null) add('occasionOther', 'only with other');
+  if (typeof b.occasionDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.occasionDate))
+    add('occasionDate', 'must be YYYY-MM-DD');
+  else if (b.occasionDate < daysFromToday(0)) add('occasionDate', 'must be today or later');
+  if (typeof b.timeZone !== 'string' || !b.timeZone) add('timeZone', 'required');
+  if (!RELATIONS.includes(b.recipientRelation as string)) add('recipientRelation', 'must be one of the relations');
+  if (b.recipientRelation === 'other') {
+    const t = trimmed(b.recipientRelationOther);
+    if (t.length < 1 || t.length > 100) add('recipientRelationOther', 'must be 1 to 100 characters');
+  } else if (b.recipientRelationOther != null) add('recipientRelationOther', 'only with other');
+  if (!Number.isInteger(b.recipientAge) || (b.recipientAge as number) < 0 || (b.recipientAge as number) > 120)
+    add('recipientAge', 'must be a whole number from 0 to 120');
+  if (![undefined, null, '', 'female', 'male'].includes(b.recipientGender as string))
+    add('recipientGender', 'must be female, male or empty');
+  const likes = trimmed(b.likes);
+  if (likes.length < 1 || likes.length > 500) add('likes', 'must be 1 to 500 characters');
+  for (const f of ['hobbies', 'avoid', 'inspirationText'])
+    if (b[f] != null && (typeof b[f] !== 'string' || (b[f] as string).length > 500)) add(f, 'up to 500 characters');
+  const links = b.inspirationLinks ?? [];
+  if (!Array.isArray(links) || links.length > 3 || links.some((l) => typeof l !== 'string' || !/^https?:\/\//.test(l)))
+    add('inspirationLinks', 'up to 3 web addresses');
+  if (!TIERS.includes(b.tier as string)) add('tier', 'must be classic, signature or prestige');
+  return e;
+}
+
+// ---- routes --------------------------------------------------------------------------------
+
+export function handleMockRequest(
+  method: string,
+  path: string,
+  body: Record<string, unknown> | undefined,
+  headers: Record<string, string>,
+): MockResponse {
+  const b = body ?? {};
+
+  // T-00-06 — registration and the e-mail code
+  if (method === 'POST' && path === '/api/v1/auth/register') {
+    const invalid: Record<string, string[]> = {};
+    if (!nameOk(b.fullName)) invalid.fullName = ['required'];
+    if (!isEmail(b.email)) invalid.email = ['must be a valid e-mail'];
+    if (!isPassword(b.password)) invalid.password = ['must be 8 to 128 characters'];
+    if (Object.keys(invalid).length) return error(400, 'VALIDATION_FAILED', path, invalid);
+    const email = (b.email as string).toLowerCase();
+    if (state.users.has(email)) return error(409, 'EMAIL_ALREADY_REGISTERED', path);
+    state.users.set(email, { id: uuid(), fullName: (b.fullName as string).trim(), email, password: b.password as string, verified: false });
+    return ok({ email }, 201);
+  }
+  if (method === 'POST' && path === '/api/v1/auth/verification-code/resend') {
+    if (!isEmail(b.email)) return error(400, 'VALIDATION_FAILED', path, { email: ['must be a valid e-mail'] });
+    const user = state.users.get(b.email.toLowerCase());
+    if (!user) return error(404, 'ACCOUNT_NOT_FOUND', path);
+    if (user.verified) return error(409, 'ACCOUNT_ALREADY_VERIFIED', path);
+    return ok({ email: user.email });
+  }
+  if (method === 'POST' && path === '/api/v1/auth/verify-email') {
+    if (!isEmail(b.email) || !isCode(b.code)) return error(400, 'VALIDATION_FAILED', path);
+    const user = state.users.get(b.email.toLowerCase());
+    if (!user) return error(404, 'ACCOUNT_NOT_FOUND', path);
+    if (user.verified) return error(409, 'ACCOUNT_ALREADY_VERIFIED', path);
+    if (b.code !== MOCK_CODE) return error(400, 'CODE_WRONG', path);
+    user.verified = true;
+    return ok(loginAnswer(user));
+  }
+
+  // T-00-07 — login, refresh, logout
+  if (method === 'POST' && path === '/api/v1/auth/login') {
+    if (!isEmail(b.email) || !isPassword(b.password, 1)) return error(400, 'VALIDATION_FAILED', path);
+    const user = state.users.get(b.email.toLowerCase());
+    if (!user || user.password !== b.password) return error(401, 'INVALID_CREDENTIALS', path);
+    if (!user.verified) return error(403, 'EMAIL_NOT_VERIFIED', path);
+    return ok(loginAnswer(user));
+  }
+  if (method === 'POST' && path === '/api/v1/auth/refresh') {
+    const user = userOfRefreshToken(b.refreshToken);
+    if (!user) return error(401, 'SESSION_INVALID', path);
+    return ok({ accessToken: accessTokenFor(user.email), accessTokenExpiresIn: 900 });
+  }
+  if (method === 'POST' && path === '/api/v1/auth/logout') {
+    if (typeof b.refreshToken === 'string') state.refreshTokens.delete(b.refreshToken);
+    return { status: 204 };
+  }
+
+  // T-00-08 — "Forgot password"
+  if (method === 'POST' && path === '/api/v1/auth/password-reset/code') {
+    if (!isEmail(b.email)) return error(400, 'VALIDATION_FAILED', path, { email: ['must be a valid e-mail'] });
+    const user = state.users.get(b.email.toLowerCase());
+    if (!user) return error(404, 'ACCOUNT_NOT_FOUND', path);
+    state.resetCodes.add(user.email);
+    return ok({ email: user.email });
+  }
+  if (method === 'POST' && (path === '/api/v1/auth/password-reset/check-code' || path === '/api/v1/auth/password-reset/new-password')) {
+    const setting = path.endsWith('new-password');
+    if (!isEmail(b.email) || !isCode(b.code) || (setting && !isPassword(b.newPassword)))
+      return error(400, 'VALIDATION_FAILED', path);
+    const user = state.users.get(b.email.toLowerCase());
+    if (!user) return error(404, 'ACCOUNT_NOT_FOUND', path);
+    if (!state.resetCodes.has(user.email)) return error(400, 'CODE_NO_LONGER_VALID', path);
+    if (b.code !== MOCK_CODE) return error(400, 'CODE_WRONG', path);
+    if (setting) {
+      // As the T-00-08 Result says: the password changes, every login ends, the account stays as it was.
+      user.password = b.newPassword as string;
+      state.resetCodes.delete(user.email);
+      for (const [t, e] of state.refreshTokens) if (e === user.email) state.refreshTokens.delete(t);
+    }
+    return { status: 204 };
+  }
+
+  // Everything below needs a customer's access token.
+  const user = authUser(headers.Authorization);
+  const protectedPath = path.startsWith('/api/v1/users/') || path.startsWith('/api/v1/gift-requests');
+  if (protectedPath && !user) return error(401, 'UNAUTHORIZED', path);
+
+  // T-01-06 — profile
+  if (user && path === '/api/v1/users/me') {
+    if (method === 'GET') return ok({ fullName: user.fullName, email: user.email });
+    if (method === 'PATCH') {
+      if (!nameOk(b.fullName) || Object.keys(b).some((k) => k !== 'fullName'))
+        return error(400, 'VALIDATION_FAILED', path, { fullName: ['required'] });
+      user.fullName = b.fullName.trim();
+      return ok({ fullName: user.fullName, email: user.email });
+    }
+  }
+  if (user && method === 'POST' && path === '/api/v1/users/me/password') {
+    if (!isPassword(b.currentPassword, 1) || !isPassword(b.newPassword)) return error(400, 'VALIDATION_FAILED', path);
+    if (b.currentPassword !== user.password) return error(400, 'CURRENT_PASSWORD_WRONG', path);
+    user.password = b.newPassword;
+    return { status: 204 };
+  }
+
+  // T-02-07, T-02-08 — gift requests
+  if (user && path === '/api/v1/gift-requests') {
+    const mine = state.giftRequests.filter((g) => g.customerId === user.id);
+    if (method === 'GET') {
+      const items = [...mine].sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map(listItem);
+      return ok({ items });
+    }
+    if (method === 'POST') {
+      const invalid = validateGiftRequest(b);
+      if (Object.keys(invalid).length) return error(400, 'VALIDATION_FAILED', path, invalid);
+      const { timeZone: _tz, ...answers } = b;
+      const created: GiftRequest = {
+        occasionOther: null,
+        recipientRelationOther: null,
+        recipientGender: null,
+        hobbies: null,
+        avoid: null,
+        inspirationText: null,
+        inspirationLinks: [],
+        ...answers,
+        photos: [],
+        hasUnreadMessage: false,
+        id: uuid(),
+        customerId: user.id,
+        status: 'registered',
+        createdAt: new Date().toISOString(),
+      };
+      for (const f of ['hobbies', 'avoid', 'inspirationText', 'recipientGender'])
+        if (created[f] === '') created[f] = null;
+      state.giftRequests.push(created);
+      return ok(details(created), 201);
+    }
+  }
+  const one = user && method === 'GET' ? /^\/api\/v1\/gift-requests\/([^/]+)$/.exec(path) : null;
+  if (user && one) {
+    const g = state.giftRequests.find((x) => x.id === one[1] && x.customerId === user.id);
+    return g ? ok(details(g)) : error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+  }
+
+  return error(404, 'NOT_FOUND', path, { mock: `No mock for ${method} ${path}` });
+}

@@ -9,20 +9,65 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    // text and background: Figma color/text/primary and color/bg/default (frames 5:4, 5:38)
+    text: '#37352F',
+    background: '#FFFFFF',
+    backgroundElement: '#EFEAE3',
+    backgroundSelected: '#E4DDD4',
+    // Figma color/text/secondary
+    textSecondary: '#787774',
+    // Figma color/text/tertiary
+    textTertiary: '#9B9A97',
+    // Figma color/bg/inverse and color/text/on-accent — the main button
+    backgroundInverse: '#37352F',
+    textOnInverse: '#FFFFFF',
+    // Figma color/bg/subtle — a field that cannot be edited
+    backgroundSubtle: '#F7F6F3',
+    // Figma color/accent/default — taps such as "Log in", "Send again"
+    accent: '#2383E2',
+    // Figma color/danger/default — field errors
+    danger: '#E03E3E',
+    // Figma color/success/default — "A new code was sent to your e-mail."
+    success: '#0F7B6C',
+    // Figma color/border/default
+    border: '#E9E9E7',
+    // Figma color/bg/muted — the skeleton blocks of the standard loading state
+    skeleton: '#F1F1EF',
   },
+  // The dark palette is not designed in Figma; border and skeleton follow the existing dark surfaces.
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F7F4EF',
+    background: '#141210',
+    backgroundElement: '#241F1C',
+    backgroundSelected: '#322C28',
+    textSecondary: '#B7AFA8',
+    textTertiary: '#8A827C',
+    backgroundInverse: '#F7F4EF',
+    textOnInverse: '#141210',
+    backgroundSubtle: '#1C1916',
+    accent: '#529CCA',
+    danger: '#FF7369',
+    success: '#4DAB9A',
+    border: '#322C28',
+    skeleton: '#241F1C',
   },
 } as const;
+
+/**
+ * The status pills of a gift request (Figma variables color/status/<status>); their text is
+ * color/text/primary (charcoal). F-02 BR-16.
+ */
+export const StatusColors = {
+  registered: '#DDEBF1',
+  in_progress: '#EAE4F2',
+  approved: '#FBF3DB',
+  preparing: '#FAEBDD',
+  ready_for_pickup: '#DDEDEA',
+  completed: '#E9E5E3',
+  canceled: '#FBE4E4',
+} as const;
+
+export const RadiusFull = 9999;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
@@ -51,10 +96,25 @@ export const Fonts = Platform.select({
   },
 });
 
+/** Inter, the typeface of the Figma frames. Loaded in the root layout from @expo-google-fonts/inter. */
+export const Inter = {
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semiBold: 'Inter_600SemiBold',
+} as const;
+
+/** Corner radii used by the Figma frames. */
+export const Radius = {
+  small: 4,
+  medium: 8,
+  large: 12,
+} as const;
+
 export const Spacing = {
   half: 2,
   one: 4,
   two: 8,
+  twoHalf: 12,
   three: 16,
   four: 24,
   five: 32,
