@@ -1,18 +1,72 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  useFonts,
+} from '@expo-google-fonts/inter';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { useEffect, useState } from 'react';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { wasIntroShown } from '@/lib/intro';
+import { loadSession, useHadSession, useIsLoggedIn } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
+export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold });
+  const isLoggedIn = useIsLoggedIn();
+  const hadSession = useHadSession();
+  // Read once per start: the intro stays reachable for the whole first session, and is not
+  // offered again on the next start (T-01-07).
+  const [introShown] = useState(wasIntroShown);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
+  const ready = (fontsLoaded || fontError != null) && sessionLoaded;
+
+  useEffect(() => {
+    loadSession().finally(() => setSessionLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
+
+  if (!ready) return null;
+
+  // Where the app opens (T-01-07): the first available screen, in this order —
+  // logged in → home; first start → intro screen 1; otherwise → login.
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={isLoggedIn}>
+          <Stack.Screen name="(tabs)" />
+          {/* Opened from the tab screens: the bottom bar is not shown on them (T-01-11). */}
+          {/* No swipe back out of the form: leaving goes through "×" and its question (T-02-09). */}
+          <Stack.Screen name="new-request" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="request/[id]" />
+          <Stack.Screen name="change-password" />
+        </Stack.Protected>
+        <Stack.Protected guard={!isLoggedIn}>
+          <Stack.Protected guard={!introShown && !hadSession}>
+            <Stack.Screen name="intro" />
+          </Stack.Protected>
+          <Stack.Screen name="login" />
+          <Stack.Screen name="register" />
+          <Stack.Screen name="verify" />
+          <Stack.Screen name="forgot-password/index" />
+          <Stack.Screen name="forgot-password/code" />
+          {/* No arrow back on the new password step (T-00-11). */}
+          <Stack.Screen name="forgot-password/new-password" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="forgot-password/done" options={{ gestureEnabled: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={__DEV__}>
+          <Stack.Screen name="dev/standard-states" />
+          <Stack.Screen name="dev/home" />
+          <Stack.Screen name="dev/gift-request-form" options={{ gestureEnabled: false }} />
+        </Stack.Protected>
+      </Stack>
     </ThemeProvider>
   );
 }

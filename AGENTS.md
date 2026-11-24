@@ -1,4 +1,8 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+This is the Nvér mobile app, an Expo/React Native application for iOS and Android. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+
+## Nvér specs
+
+`specs/` is the source of truth for what the product does. It is a separate clone of https://github.com/TheShiftrTech/nver-specs and this repository ignores that folder. Before building a feature, read `specs/CLAUDE.md`, `specs/README.md`, and the task card in `specs/features/`. Build only what the card says. Do not invent a rule, an endpoint, a field, or UI copy that the card leaves to design. Use the words in `specs/product/glossary.md`.
 
 ## Expo has changed — do not trust your training data
 
