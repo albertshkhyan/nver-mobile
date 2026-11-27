@@ -9,6 +9,7 @@ import {
   TierSection,
   type RequestAnswersData,
 } from '@/components/gift-request/request-answers';
+import { GiftOptionsSection } from '@/components/gift-request/gift-options-section';
 import { PickupSection, StatusSection } from '@/components/gift-request/status-section';
 import { StandardState } from '@/components/standard-state';
 import { ThemedText } from '@/components/themed-text';
@@ -18,7 +19,13 @@ import { FormSkeleton } from '@/components/ui/form-skeleton';
 import { Spacing } from '@/constants/theme';
 import { useScreenData } from '@/hooks/use-screen-data';
 import { protectedImage } from '@/lib/api/client';
-import { getGiftRequest, type GiftRequestDetails } from '@/lib/api/gift-requests';
+import {
+  getGiftRequest,
+  listGiftOptions,
+  type GiftOption,
+  type GiftRequestDetails,
+} from '@/lib/api/gift-requests';
+import { giftOptionsView } from '@/lib/gift-options';
 import { OccasionLabel, RecipientLabel, occasionAndRecipient } from '@/lib/gift-request-format';
 import { genderText } from '@/lib/gift-request-form';
 
@@ -49,7 +56,8 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
  * gift request as the customer sent it. Header: the back arrow, which opens "My Gift Requests",
  * and "occasion · who" as the title. No bar at the bottom; nothing can be edited; no order ID.
  *
- * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 3 and 4 (T-02-14);
+ * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 5 (T-03-09), 3 and 4
+ * (T-02-14);
  * the others are built by their own tasks in the places marked below, and until then are not on
  * the screen:
  *   1 the status and the timeline (T-05-07) · 2 the pickup address (T-05-07) · 5 the gift options
@@ -59,8 +67,17 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
 export default function RequestDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const load = useCallback(() => getGiftRequest(id ?? ''), [id]);
+  // The details and their gift options (T-03-09) are read together; either failing shows the
+  // standard error of the screen.
+  const load = useCallback(async () => {
+    const [details, giftOptions] = await Promise.all([getGiftRequest(id ?? ''), listGiftOptions(id ?? '')]);
+    return { ...details, giftOptions };
+  }, [id]);
   const { data, state } = useScreenData(load);
+
+  // "Select this option" opens the checkout of T-04-04, which is not built yet. The tap marks
+  // nothing as selected (F-03 BR-8): only a paid gift option is.
+  const select = (_option: GiftOption) => {};
 
   const back = () => router.navigate('/gift-requests');
 
@@ -95,7 +112,8 @@ export default function RequestDetailsScreen() {
               />
               {/* 2 · Pickup address — T-05-07, from Ready for Pickup on, kept when Completed */}
               {data.pickup ? <PickupSection address={data.pickup.address} note={data.pickup.note} /> : null}
-              {/* 5 · Gift options — T-03-09, T-03-10 */}
+              {/* 5 · Gift options — T-03-09 (comments and "Ask for alternatives": T-03-10) */}
+              <GiftOptionsSection view={giftOptionsView(data.status, data.giftOptions)} onSelect={select} />
               {/* "Ask for a consultation" — T-08-03, Signature and Prestige */}
               {/* 6 · Chat — T-07-06 */}
               <View style={styles.section} testID="section your request">

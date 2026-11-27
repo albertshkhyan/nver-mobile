@@ -112,3 +112,26 @@ export type GiftRequestDetails = {
 export function getGiftRequest(id: string): Promise<GiftRequestDetails> {
   return get<GiftRequestDetails>(`/api/v1/gift-requests/${encodeURIComponent(id)}`);
 }
+
+/** GET /api/v1/gift-requests/{id}/gift-options — the Backend Result of T-03-05. */
+export type GiftOption = {
+  id: string;
+  title: string;
+  description: string;
+  /** Whole US dollars. */
+  priceUsd: number;
+  /** A new id whenever the image is replaced; `url` is fetched with the access token. */
+  image: { id: string; contentType: string; sizeBytes: number; url: string };
+  /** The gift option that was paid, from Approved on; false until then. */
+  selected: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** The gift options of the customer's gift request, in the order they were created; [] when none. */
+export async function listGiftOptions(giftRequestId: string): Promise<GiftOption[]> {
+  const result = await get<{ items: GiftOption[] }>(
+    `/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/gift-options`,
+  );
+  return result.items;
+}

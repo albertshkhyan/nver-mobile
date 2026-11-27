@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 
 import RequestDetailsScreen, { detailsData } from '@/app/request/[id]';
 import { ApiError } from '@/lib/api/client';
-import { getGiftRequest, type GiftRequestDetails } from '@/lib/api/gift-requests';
+import { getGiftRequest, listGiftOptions, type GiftOption, type GiftRequestDetails } from '@/lib/api/gift-requests';
 
 jest.mock('expo-router', () => {
   // jest.mock factories cannot use imports.
@@ -17,8 +17,9 @@ jest.mock('expo-router', () => {
   };
 });
 
-jest.mock('@/lib/api/gift-requests', () => ({ getGiftRequest: jest.fn() }));
+jest.mock('@/lib/api/gift-requests', () => ({ getGiftRequest: jest.fn(), listGiftOptions: jest.fn() }));
 const mockGet = getGiftRequest as jest.MockedFunction<typeof getGiftRequest>;
+const mockOptions = listGiftOptions as jest.MockedFunction<typeof listGiftOptions>;
 
 const base: GiftRequestDetails = {
   id: 'req-1',
@@ -46,6 +47,7 @@ const base: GiftRequestDetails = {
 describe('T-02-14 the request details', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOptions.mockResolvedValue([]);
   });
 
   it('shows the header "occasion · who", "Your request" and "Gifting tier"; nothing to edit', async () => {
@@ -148,29 +150,88 @@ describe('T-02-14 the request details', () => {
       expect(screen.queryByRole('button', { name: /pick/i })).toBeNull();
     });
 
-    it('Canceled and paid: the refund line, the stages reached, then Canceled; not paid: no line', async () => {
-      const canceled: GiftRequestDetails = {
-        ...base,
-        status: 'canceled',
-        timeline: [
-          { status: 'registered', reachedAt: '2026-11-20T10:24:00.000Z' },
-          { status: 'in_progress', reachedAt: '2026-11-21T09:15:00.000Z' },
-          { status: 'canceled', reachedAt: '2026-11-23T19:30:00.000Z' },
-        ],
-        payment: { amountUsd: 1250, paidAt: '2026-11-22T10:00:00.000Z', refund: { status: 'succeeded' } },
-      };
+    const canceled: GiftRequestDetails = {
+      ...base,
+      status: 'canceled',
+      timeline: [
+        { status: 'registered', reachedAt: '2026-11-20T10:24:00.000Z' },
+        { status: 'in_progress', reachedAt: '2026-11-21T09:15:00.000Z' },
+        { status: 'canceled', reachedAt: '2026-11-23T19:30:00.000Z' },
+      ],
+      payment: { amountUsd: 1250, paidAt: '2026-11-22T10:00:00.000Z', refund: { status: 'succeeded' } },
+    };
+
+    it('Canceled and paid: the refund line, the stages reached, then Canceled', async () => {
       mockGet.mockResolvedValue(canceled);
-      const { unmount } = await render(<RequestDetailsScreen />);
+      await render(<RequestDetailsScreen />);
       expect(await screen.findByText('Your payment is refunded in full.')).toBeTruthy();
       expect(screen.getByTestId('stage Canceled')).toBeTruthy();
       expect(screen.queryByTestId('stage Approved')).toBeNull();
       expect(screen.queryByTestId('stage Completed')).toBeNull();
-      unmount();
+    });
 
+    it('Canceled and not paid: no refund line', async () => {
       mockGet.mockResolvedValue({ ...canceled, payment: null });
       await render(<RequestDetailsScreen />);
       await screen.findByTestId('stage Canceled');
       expect(screen.queryByText('Your payment is refunded in full.')).toBeNull();
+    });
+  });
+
+  describe('T-03-09 the gift options', () => {
+    const option = (id: string, title: string, selected = false): GiftOption => ({
+      id,
+      title,
+      description: 'A silk scarf hand-painted with peonies.',
+      priceUsd: 1250,
+      image: { id: `${id}-img`, contentType: 'image/jpeg', sizeBytes: 1, url: `/img/${id}` },
+      selected,
+      createdAt: '2026-11-16T10:00:00Z',
+      updatedAt: '2026-11-16T10:00:00Z',
+    });
+
+    it('none yet → the empty box with its text', async () => {
+      mockGet.mockResolvedValue(base);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.getByText('Gift options')).toBeTruthy();
+      expect(
+        screen.getByText('Your concierge is preparing up to three gift options. They will appear here.'),
+      ).toBeTruthy();
+      expect(screen.queryByText('Select this option')).toBeNull();
+    });
+
+    it('In Progress → each card with the title, the price "$1,250" and "Select this option"', async () => {
+      mockGet.mockResolvedValue({ ...base, status: 'in_progress' });
+      mockOptions.mockResolvedValue([option('a', 'Silk scarf'), option('b', 'Tea set')]);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.getByText('Silk scarf')).toBeTruthy();
+      expect(screen.getByText('Tea set')).toBeTruthy();
+      expect(screen.getAllByText('$1,250')).toHaveLength(2);
+      expect(screen.getAllByText('Select this option')).toHaveLength(2);
+      expect(screen.queryByTestId('selected pill')).toBeNull();
+      // A tap marks nothing as selected.
+      await fireEvent.press(screen.getByTestId('select Silk scarf'));
+      expect(screen.queryByTestId('selected pill')).toBeNull();
+    });
+
+    it('from Approved on → no "Select this option"; the paid one has "Selected"; the others stay', async () => {
+      mockGet.mockResolvedValue({ ...base, status: 'approved' });
+      mockOptions.mockResolvedValue([option('a', 'Silk scarf', true), option('b', 'Tea set')]);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.getByText('Selected')).toBeTruthy();
+      expect(screen.getByText('Tea set')).toBeTruthy();
+      expect(screen.queryByText('Select this option')).toBeNull();
+    });
+
+    it('Canceled with no gift option → no section', async () => {
+      mockGet.mockResolvedValue({ ...base, status: 'canceled', timeline: [] });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.getByText('Your request')).toBeTruthy();
+      expect(screen.queryByText('Gift options')).toBeNull();
     });
   });
 });
