@@ -65,6 +65,7 @@ describe('the mock API (dev only)', () => {
   it('creates a gift request as T-02-07 does, and refuses a past date', () => {
     const { accessToken } = loginAnna();
     const answers = {
+      formId: '6f1c2d3e-4a5b-4c6d-8e7f-1234567890ab',
       occasion: 'birthday',
       occasionDate: '2099-01-01',
       timeZone: 'Asia/Yerevan',
@@ -77,7 +78,32 @@ describe('the mock API (dev only)', () => {
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ status: 'registered', occasion: 'birthday', hobbies: null });
     expect(created.body).not.toHaveProperty('timeZone');
-    const past = post('/api/v1/gift-requests', { ...answers, occasionDate: '2000-01-01' }, accessToken);
+    expect(created.body).not.toHaveProperty('formId');
+    const past = post(
+      '/api/v1/gift-requests',
+      { ...answers, formId: '00000000-0000-4000-8000-000000000001', occasionDate: '2000-01-01' },
+      accessToken,
+    );
     expect([past.status, code(past)]).toEqual([400, 'VALIDATION_FAILED']);
+  });
+
+  it('gives back the first gift request for a form sent twice, and needs a formId (F-02 BR-27)', () => {
+    const { accessToken } = loginAnna();
+    const answers = {
+      formId: '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d',
+      occasion: 'wedding',
+      occasionDate: '2099-06-01',
+      timeZone: 'Asia/Yerevan',
+      recipientRelation: 'friend',
+      recipientAge: 30,
+      likes: 'Travel',
+      tier: 'prestige',
+    };
+    const first = post('/api/v1/gift-requests', answers, accessToken);
+    const again = post('/api/v1/gift-requests', answers, accessToken);
+    expect(again.status).toBe(201);
+    expect((again.body as { id: string }).id).toBe((first.body as { id: string }).id);
+    const { formId: _f, ...noFormId } = answers;
+    expect(code(post('/api/v1/gift-requests', noFormId, accessToken))).toBe('VALIDATION_FAILED');
   });
 });

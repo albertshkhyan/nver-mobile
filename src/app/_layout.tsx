@@ -4,15 +4,34 @@ import {
   Inter_600SemiBold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider,
+  useGlobalSearchParams,
+  usePathname,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { installCrashLogger, logScreen } from '@/lib/devtools/console-log';
 import { wasIntroShown } from '@/lib/intro';
 import { loadSession, useHadSession, useIsLoggedIn } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
+installCrashLogger();
+
+/** Development builds: one [screen] line in the Metro log for each screen that opens. */
+function useScreenLog() {
+  const pathname = usePathname();
+  const params = useGlobalSearchParams();
+  const shown = JSON.stringify(params);
+  useEffect(() => {
+    logScreen(pathname, JSON.parse(shown));
+  }, [pathname, shown]);
+}
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -24,6 +43,7 @@ export default function RootLayout() {
   const [introShown] = useState(wasIntroShown);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const ready = (fontsLoaded || fontError != null) && sessionLoaded;
+  useScreenLog();
 
   useEffect(() => {
     loadSession().finally(() => setSessionLoaded(true));

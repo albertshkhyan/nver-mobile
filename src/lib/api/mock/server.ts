@@ -69,12 +69,19 @@ function seedGiftRequests(): GiftRequest[] {
     inspirationLinks: [],
     photos: [],
     hasUnreadMessage: false,
+    pickup: null,
+    payment: null,
   };
+  /** The timeline of T-05-05: every status up to `upTo`, a day apart from `from`. */
+  const tl = (from: string, ...statuses: string[]) =>
+    statuses.map((status, i) => ({ status, reachedAt: new Date(Date.parse(from) + i * 86_400_000).toISOString() }));
+  const pickup = { address: '12 Abovyan Street, Yerevan 0001, Armenia', note: 'Open daily 10:00–20:00. Ask for your gift at the reception.' };
   return [
-    { ...base, id: '00000000-0000-4000-8000-00000000b001', status: 'registered', occasion: 'anniversary', occasionDate: daysFromToday(80), recipientRelation: 'partner', recipientAge: 34, likes: 'Jazz and old cameras', tier: 'signature', createdAt: '2026-11-20T10:00:00.000Z' },
-    { ...base, id: '00000000-0000-4000-8000-00000000b002', status: 'in_progress', occasion: 'birthday', occasionDate: daysFromToday(40), recipientRelation: 'parent', recipientAge: 58, recipientGender: 'female', likes: 'Gardening', tier: 'classic', createdAt: '2026-11-15T10:00:00.000Z' },
-    { ...base, id: '00000000-0000-4000-8000-00000000b003', status: 'ready_for_pickup', occasion: 'other', occasionOther: 'Promotion', occasionDate: daysFromToday(10), recipientRelation: 'colleague', recipientAge: 41, likes: 'Coffee', tier: 'prestige', createdAt: '2026-11-01T10:00:00.000Z' },
-    { ...base, id: '00000000-0000-4000-8000-00000000b004', status: 'completed', occasion: 'wedding', occasionDate: '2026-10-12', recipientRelation: 'friend', recipientAge: 30, likes: 'Travel', tier: 'signature', createdAt: '2026-09-20T10:00:00.000Z' },
+    { ...base, id: '00000000-0000-4000-8000-00000000b001', status: 'registered', occasion: 'anniversary', occasionDate: daysFromToday(80), recipientRelation: 'partner', recipientAge: 34, likes: 'Jazz and old cameras', tier: 'signature', createdAt: '2026-11-20T10:00:00.000Z', timeline: tl('2026-11-20T10:00:00.000Z', 'registered') },
+    { ...base, id: '00000000-0000-4000-8000-00000000b002', status: 'in_progress', occasion: 'birthday', occasionDate: daysFromToday(40), recipientRelation: 'parent', recipientAge: 58, recipientGender: 'female', likes: 'Gardening', tier: 'classic', createdAt: '2026-11-15T10:00:00.000Z', timeline: tl('2026-11-15T10:00:00.000Z', 'registered', 'in_progress') },
+    { ...base, id: '00000000-0000-4000-8000-00000000b003', status: 'ready_for_pickup', occasion: 'other', occasionOther: 'Promotion', occasionDate: daysFromToday(10), recipientRelation: 'colleague', recipientAge: 41, likes: 'Coffee', tier: 'prestige', createdAt: '2026-11-01T10:00:00.000Z', timeline: tl('2026-11-01T10:00:00.000Z', 'registered', 'in_progress', 'approved', 'preparing', 'ready_for_pickup'), pickup, payment: { amountUsd: 4200, paidAt: '2026-11-03T10:00:00.000Z', refund: null } },
+    { ...base, id: '00000000-0000-4000-8000-00000000b004', status: 'completed', occasion: 'wedding', occasionDate: '2026-10-12', recipientRelation: 'friend', recipientAge: 30, likes: 'Travel', tier: 'signature', createdAt: '2026-09-20T10:00:00.000Z', timeline: tl('2026-09-20T10:00:00.000Z', 'registered', 'in_progress', 'approved', 'preparing', 'ready_for_pickup', 'completed'), pickup: { ...pickup, note: null }, payment: { amountUsd: 1800, paidAt: '2026-09-22T10:00:00.000Z', refund: null } },
+    { ...base, id: '00000000-0000-4000-8000-00000000b005', status: 'canceled', occasion: 'graduation', occasionDate: '2026-12-20', recipientRelation: 'child', recipientAge: 22, likes: 'Books', tier: 'classic', createdAt: '2026-11-10T10:00:00.000Z', timeline: tl('2026-11-10T10:00:00.000Z', 'registered', 'in_progress', 'approved', 'canceled'), payment: { amountUsd: 650, paidAt: '2026-11-12T10:00:00.000Z', refund: { status: 'succeeded', refundedAt: '2026-11-13T10:00:00.000Z' } } },
   ];
 }
 
@@ -168,7 +175,7 @@ function listItem(g: GiftRequest) {
 }
 
 function details(g: GiftRequest) {
-  const { customerId: _c, hasUnreadMessage: _h, ...rest } = g;
+  const { customerId: _c, hasUnreadMessage: _h, formId: _f, ...rest } = g;
   return rest;
 }
 
@@ -207,6 +214,8 @@ function validateGiftRequest(b: Record<string, unknown>): Record<string, string[
   if (!Array.isArray(links) || links.length > 3 || links.some((l) => typeof l !== 'string' || !/^https?:\/\//.test(l)))
     add('inspirationLinks', 'up to 3 web addresses');
   if (!TIERS.includes(b.tier as string)) add('tier', 'must be classic, signature or prestige');
+  if (typeof b.formId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.formId))
+    add('formId', 'must be a UUID');
   return e;
 }
 
@@ -217,6 +226,8 @@ export function handleMockRequest(
   path: string,
   body: Record<string, unknown> | undefined,
   headers: Record<string, string>,
+  /** How many photo files a multipart call carried (the mock keeps only their number). */
+  photoCount = 0,
 ): MockResponse {
   const b = body ?? {};
 
@@ -330,6 +341,10 @@ export function handleMockRequest(
     if (method === 'POST') {
       const invalid = validateGiftRequest(b);
       if (Object.keys(invalid).length) return error(400, 'VALIDATION_FAILED', path, invalid);
+      if (photoCount > 3) return error(400, 'TOO_MANY_PHOTOS', path);
+      // A form sent again gives back its first gift request (F-02 BR-27).
+      const first = mine.find((g) => g.formId === b.formId);
+      if (first) return ok(details(first), 201);
       const { timeZone: _tz, ...answers } = b;
       const created: GiftRequest = {
         occasionOther: null,
@@ -340,13 +355,16 @@ export function handleMockRequest(
         inspirationText: null,
         inspirationLinks: [],
         ...answers,
-        photos: [],
+        photos: Array.from({ length: photoCount }, () => ({ id: uuid(), contentType: 'image/jpeg', sizeBytes: 0 })),
         hasUnreadMessage: false,
         id: uuid(),
         customerId: user.id,
         status: 'registered',
         createdAt: new Date().toISOString(),
+        pickup: null,
+        payment: null,
       };
+      created.timeline = [{ status: 'registered', reachedAt: created.createdAt }];
       for (const f of ['hobbies', 'avoid', 'inspirationText', 'recipientGender'])
         if (created[f] === '') created[f] = null;
       state.giftRequests.push(created);

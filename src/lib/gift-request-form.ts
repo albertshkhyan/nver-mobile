@@ -1,4 +1,4 @@
-import type { Occasion, RecipientRelation } from '@/lib/api/gift-requests';
+import type { GiftingTier, Occasion, RecipientRelation } from '@/lib/api/gift-requests';
 
 /**
  * The gift request form (T-02-09): its answers, the checks of each step and the fields they are
@@ -32,6 +32,8 @@ export type GiftRequestAnswers = {
   inspirationLinks: readonly string[];
   /** What is typed in the link field and not added yet; kept when the customer moves between steps. */
   inspirationLinkDraft: string;
+  // Step 5, Gifting tier (T-02-11) — required
+  tier: GiftingTier | null;
 };
 
 /** A photo chosen on the phone, kept until the sending of T-02-12 uploads it. */
@@ -59,6 +61,7 @@ export const EMPTY_ANSWERS: GiftRequestAnswers = {
   inspirationPhotos: [],
   inspirationLinks: [],
   inspirationLinkDraft: '',
+  tier: null,
 };
 
 /** The six steps, in this order (F-02 BR-4). Steps 4–6 are built in T-02-10, T-02-11, T-02-12. */
@@ -117,6 +120,7 @@ export const FieldError = {
   ageEmpty: 'Enter an age.',
   ageRange: 'Enter an age from 0 to 120.',
   likes: 'Tell us what they like.',
+  tier: 'Choose a gifting tier.',
 } as const;
 
 export type FieldName =
@@ -126,7 +130,8 @@ export type FieldName =
   | 'recipientRelation'
   | 'recipientRelationOther'
   | 'recipientAge'
-  | 'likes';
+  | 'likes'
+  | 'tier';
 
 export type StepErrors = Partial<Record<FieldName, string>>;
 
@@ -145,7 +150,7 @@ export function parseAge(text: string): number | null {
 
 /**
  * The required fields of a step that are empty or not valid, with their texts (F-02 BR-7, BR-23).
- * Steps without checks here (4–6) answer {} — their tasks add theirs.
+ * Steps 4 and 6 have nothing required and answer {}.
  */
 export function validateStep(step: number, a: GiftRequestAnswers): StepErrors {
   const errors: StepErrors = {};
@@ -162,6 +167,8 @@ export function validateStep(step: number, a: GiftRequestAnswers): StepErrors {
     else if (parseAge(a.recipientAge) === null) errors.recipientAge = FieldError.ageRange;
   } else if (step === 3) {
     if (isBlank(a.likes)) errors.likes = FieldError.likes;
+  } else if (step === 5) {
+    if (!a.tier) errors.tier = FieldError.tier;
   }
   return errors;
 }
@@ -288,4 +295,112 @@ export function toStepsOneToThreePayload(
   if (!isBlank(a.hobbies)) payload.hobbies = a.hobbies.trim();
   if (!isBlank(a.avoid)) payload.avoid = a.avoid.trim();
   return payload;
+}
+
+// ---- Step 5, Gifting tier (T-02-11; F-02 BR-11, BR-12) ----
+
+/** The three tiers, lowest to highest; the texts are word for word from the card and the frames. */
+export const TIER_CHOICES: readonly {
+  value: GiftingTier;
+  name: string;
+  description: string;
+  budget: string;
+}[] = [
+  { value: 'classic', name: 'Classic', description: 'A refined gift for a special occasion.', budget: 'Up to $1,000' },
+  {
+    value: 'signature',
+    name: 'Signature',
+    description: 'A distinctive gift, with a consultation with your concierge if you wish.',
+    budget: '$1,000 to $3,000',
+  },
+  {
+    value: 'prestige',
+    name: 'Prestige',
+    description: 'Our most exclusive gifts, with a consultation with your concierge if you wish.',
+    budget: 'Over $3,000',
+  },
+];
+
+export function tierChoice(tier: GiftingTier) {
+  return TIER_CHOICES.find((t) => t.value === tier)!;
+}
+
+// ---- Step 6, Summary and sending (T-02-12; F-02 BR-5, BR-9, BR-24, BR-27, BR-28) ----
+
+/**
+ * The occasion as the Summary shows it: the chip's word, or the text typed with "Other".
+ * How an "Other" text is written is not decided on the card (T-02-12 Out of scope); the app shows
+ * the text as typed until the PM decides.
+ */
+export function occasionText(a: GiftRequestAnswers): string {
+  if (a.occasion === 'other') return a.occasionOther.trim();
+  return OCCASION_CHOICES.find((c) => c.value === a.occasion)?.label ?? '';
+}
+
+export function relationText(a: GiftRequestAnswers): string {
+  if (a.recipientRelation === 'other') return a.recipientRelationOther.trim();
+  return RECIPIENT_CHOICES.find((c) => c.value === a.recipientRelation)?.label ?? '';
+}
+
+export function genderText(gender: Gender | null): string | null {
+  return GENDER_CHOICES.find((c) => c.value === gender)?.label ?? null;
+}
+
+/** A link as the Summary row shows it: without http(s):// (the frame "example.com/…"). */
+export function linkText(address: string): string {
+  return address.replace(HAS_SCHEME, '');
+}
+
+/** True when the customer gave any inspiration; otherwise the group is left out of the Summary. */
+export function hasInspiration(a: GiftRequestAnswers): boolean {
+  return !isBlank(a.inspirationText) || a.inspirationPhotos.length > 0 || a.inspirationLinks.length > 0;
+}
+
+/** An optional text as the Summary shows it, or null when it was left empty (then it is left out). */
+export function optionalText(text: string): string | null {
+  return isBlank(text) ? null : text.trim();
+}
+
+/** The whole form as the "data" of POST /api/v1/gift-requests (T-02-07 Result). */
+export type GiftRequestPayload = StepsOneToThreePayload &
+  InspirationPayload & {
+    formId: string;
+    tier: GiftingTier;
+  };
+
+/** Every step passed: the answers ready to send, with the form's own number (F-02 BR-27). */
+export function toGiftRequestPayload(
+  a: GiftRequestAnswers,
+  formId: string,
+  timeZone: string = phoneTimeZone(),
+): GiftRequestPayload {
+  if (!a.tier) throw new Error('toGiftRequestPayload: the tier is missing');
+  return {
+    formId,
+    ...toStepsOneToThreePayload(a, timeZone),
+    ...toInspirationPayload(a),
+    tier: a.tier,
+  };
+}
+
+/** The first step whose checks fail, or null when the whole form can be sent. */
+export function firstInvalidStep(a: GiftRequestAnswers): number | null {
+  for (let step = 1; step <= STEP_COUNT; step += 1) {
+    if (Object.keys(validateStep(step, a)).length > 0) return step;
+  }
+  return null;
+}
+
+/**
+ * A new number for a form, made once when it is first sent and sent again with every new try
+ * (F-02 BR-27): a UUID v4.
+ */
+export function newFormId(): string {
+  const random = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto?.randomUUID;
+  if (typeof random === 'function') return random.call((globalThis as { crypto: object }).crypto);
+  const hex = [...Array(32)].map(() => Math.floor(Math.random() * 16).toString(16));
+  hex[12] = '4';
+  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const h = hex.join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

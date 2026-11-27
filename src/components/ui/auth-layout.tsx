@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StandardState, type ScreenState } from '@/components/standard-state';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 import { FormSkeleton } from './form-skeleton';
 
@@ -18,6 +19,11 @@ export type AuthLayoutProps = {
   gap?: number;
   /** The standard state of the screen (T-01-08); any state but "ready" replaces the whole content. */
   state?: ScreenState;
+  /**
+   * The bottom block in a bar fixed at the bottom of the screen, with a thin line above it, while
+   * the content scrolls under it (the Summary of the gift request form, T-02-12).
+   */
+  fixedBottom?: boolean;
 };
 
 /**
@@ -29,11 +35,14 @@ export function AuthLayout({
   bottom,
   gap = Spacing.five,
   state = 'ready',
+  fixedBottom = false,
 }: AuthLayoutProps) {
   const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const padding = {
     paddingTop: Math.max(FRAME_PADDING_TOP, insets.top + Spacing.two),
-    paddingBottom: Math.max(FRAME_PADDING_BOTTOM, insets.bottom + Spacing.three),
+    // With a fixed bar the content only needs room to scroll its end above the bar.
+    paddingBottom: fixedBottom ? Spacing.four : Math.max(FRAME_PADDING_BOTTOM, insets.bottom + Spacing.three),
   };
 
   const covered = state !== 'ready';
@@ -60,8 +69,21 @@ export function AuthLayout({
           keyboardShouldPersistTaps="handled"
           bounces={false}>
           <View style={{ gap }}>{children}</View>
-          {bottom ? <View style={styles.bottom}>{bottom}</View> : null}
+          {bottom && !fixedBottom ? <View style={styles.bottom}>{bottom}</View> : null}
         </ScrollView>
+        {bottom && fixedBottom ? (
+          <View
+            style={[
+              styles.bar,
+              {
+                borderTopColor: theme.border,
+                backgroundColor: theme.background,
+                paddingBottom: Math.max(Spacing.three, insets.bottom),
+              },
+            ]}>
+            {bottom}
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
       {covered ? (
         <ThemedView style={StyleSheet.absoluteFill}>
@@ -88,5 +110,10 @@ const styles = StyleSheet.create({
   bottom: {
     gap: Spacing.three,
     alignItems: 'center',
+  },
+  bar: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
   },
 });

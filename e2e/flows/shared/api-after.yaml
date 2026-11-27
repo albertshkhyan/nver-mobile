@@ -1,0 +1,7 @@
+# Reads the gift requests again: output.countAfter and output.newest (its details on the server).
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../../scripts/api-check.js
+    env:
+      MODE: after

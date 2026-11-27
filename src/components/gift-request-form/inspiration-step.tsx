@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -78,6 +78,9 @@ export function InspirationStep({ answers, update }: StepProps) {
       return;
     }
     update({ inspirationLinks: [...links, address], inspirationLinkDraft: '' });
+    // The added link pushes the empty field down, under the keyboard: close the keyboard so the
+    // customer sees the link and the field for the next one.
+    Keyboard.dismiss();
   };
 
   return (

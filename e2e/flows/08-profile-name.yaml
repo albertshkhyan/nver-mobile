@@ -1,0 +1,53 @@
+appId: host.exp.Exponent
+name: 08-profile-name
+tags: [profile, T-01-12]
+# T-01-12 — the profile with the real data, and changing the name (PATCH /users/me). The name is
+# put back at the end; the runner puts it back too if the flow stops half-way.
+---
+- startRecording: 08-profile-name
+- runFlow: shared/ensure-logged-in.yaml
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Personal details"
+    timeout: 15000
+- assertVisible:
+    id: "Full name input"
+    text: "${E2E_NAME}"
+- assertVisible:
+    id: "E-mail input"
+    text: "${E2E_EMAIL}"
+- takeScreenshot: 08-profile
+# An empty name is refused.
+- tapOn:
+    id: "Full name input"
+- eraseText: 80
+- tapOn: "Save"
+- assertVisible: "Enter your full name."
+- takeScreenshot: 08-profile-empty-name
+# A new name is saved on the server and is there after a restart.
+- inputText: "${E2E_NAME} E2E"
+- tapOn: "Save"
+- waitForAnimationToEnd
+- runFlow: shared/open-app.yaml
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible:
+      id: "Full name input"
+      text: "${E2E_NAME} E2E"
+    timeout: 15000
+- takeScreenshot: 08-profile-renamed
+# Put the name back.
+- tapOn:
+    id: "Full name input"
+- eraseText: 80
+- inputText: "${E2E_NAME}"
+- tapOn: "Save"
+- waitForAnimationToEnd
+- runFlow: shared/open-app.yaml
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible:
+      id: "Full name input"
+      text: "${E2E_NAME}"
+    timeout: 15000
+- stopRecording

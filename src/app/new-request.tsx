@@ -1,10 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 
 import { DiscardDialog } from '@/components/gift-request-form/discard-dialog';
 import { FormHeader } from '@/components/gift-request-form/form-header';
 import { InspirationStep } from '@/components/gift-request-form/inspiration-step';
+import { SummaryStep } from '@/components/gift-request-form/summary-step';
+import { TierStep } from '@/components/gift-request-form/tier-step';
 import {
   OccasionStep,
   PreferencesStep,
@@ -15,11 +17,16 @@ import { ThemedText } from '@/components/themed-text';
 import { AuthLayout } from '@/components/ui/auth-layout';
 import { Button } from '@/components/ui/button';
 import { Spacing } from '@/constants/theme';
+import { useRequest } from '@/hooks/use-request';
+import { createGiftRequest } from '@/lib/api/gift-requests';
 import {
   EMPTY_ANSWERS,
   STEP_COUNT,
   STEP_TITLES,
+  firstInvalidStep,
   hasAnswers,
+  newFormId,
+  toGiftRequestPayload,
   validateStep,
   type FieldName,
   type GiftRequestAnswers,
@@ -35,32 +42,40 @@ const CLEARS: Partial<Record<keyof GiftRequestAnswers, FieldName[]>> = {
   recipientRelationOther: ['recipientRelationOther'],
   recipientAge: ['recipientAge'],
   likes: ['likes'],
+  tier: ['tier'],
 };
 
-/** Steps 5 and 6 are built in T-02-11 and T-02-12; until then they show the frame only. */
-function NotBuiltYet(_props: StepProps) {
-  return null;
-}
-
+/** Steps 1 to 5; step 6, the Summary, has its own buttons and is drawn below. */
 const STEPS: Record<number, (props: StepProps) => ReactNode> = {
   1: OccasionStep,
   2: RecipientStep,
   3: PreferencesStep,
   4: InspirationStep,
-  5: NotBuiltYet,
-  6: NotBuiltYet,
+  5: TierStep,
 };
 
+/** The photos as the parts of the sending call, in the order they were added. */
+function uploadFiles(answers: GiftRequestAnswers) {
+  return answers.inspirationPhotos.map((p, i) => ({
+    uri: p.uri,
+    name: p.fileName ?? `photo-${i + 1}.jpg`,
+    type: p.mimeType ?? 'image/jpeg',
+  }));
+}
+
 /**
- * The gift request form (T-02-09; F-02 BR-4 to BR-8). It keeps every answer while the customer
- * moves between the steps; nothing is sent before the last step (T-02-12) and nothing is kept as
- * a draft once the form is left.
+ * The gift request form (T-02-09 to T-02-12; F-02 BR-4 to BR-9, BR-27). It keeps every answer
+ * while the customer moves between the steps; only "Send gift request" on the Summary sends, and
+ * nothing is kept as a draft once the form is left.
  */
 export default function NewRequestScreen() {
   const [step, setStep] = useState(1);
   const [answers, setAnswers] = useState<GiftRequestAnswers>(EMPTY_ANSWERS);
   const [errors, setErrors] = useState<StepErrors>({});
   const [asking, setAsking] = useState(false);
+  const { state, run, submit, fail } = useRequest();
+  // The form's own number, made when it is first sent and kept for every new try (F-02 BR-27).
+  const formId = useRef<string | null>(null);
 
   const update = useCallback((patch: Partial<GiftRequestAnswers>) => {
     setAnswers((a) => ({ ...a, ...patch }));
@@ -111,7 +126,37 @@ export default function NewRequestScreen() {
     setStep(step - 1);
   };
 
+  // "Edit" on the Summary: that step opens with everything entered.
+  const edit = (target: number) => {
+    setErrors({});
+    setStep(target);
+  };
+
+  // "Send gift request": the one call of the form (T-02-12). A refusal or no answer shows the
+  // standard state and gives the Summary back with every answer; a new try sends the same formId.
+  const send = () =>
+    submit(async () => {
+      const invalid = firstInvalidStep(answers);
+      if (invalid !== null) {
+        // Cannot happen through the steps; if it does, the step with the problem opens marked.
+        setErrors(validateStep(invalid, answers));
+        setStep(invalid);
+        return;
+      }
+      formId.current ??= newFormId();
+      try {
+        const created = await run(() =>
+          createGiftRequest(toGiftRequestPayload(answers, formId.current!), uploadFiles(answers)),
+        );
+        // The form closes and the request details of the new gift request open (T-02-14).
+        router.replace({ pathname: '/request/[id]', params: { id: created.id } });
+      } catch (error) {
+        fail(error);
+      }
+    });
+
   const Step = STEPS[step];
+  const summary = step === STEP_COUNT;
 
   return (
     <>
@@ -119,17 +164,31 @@ export default function NewRequestScreen() {
         // A new scroll position for each step.
         key={step}
         gap={Spacing.four}
+        state={state}
+        // The Summary scrolls under a bar fixed at the bottom (T-02-12).
+        fixedBottom={summary}
         bottom={
-          <View style={styles.buttons}>
-            {step > 1 ? <Button label="Back" variant="outlined" onPress={back} style={styles.button} /> : null}
-            <Button label="Next" onPress={next} style={styles.button} />
-          </View>
+          summary ? (
+            <View style={styles.summaryButtons}>
+              <Button label="Back" variant="outlined" onPress={back} style={styles.summaryBack} />
+              <Button label="Send gift request" onPress={send} style={styles.button} />
+            </View>
+          ) : (
+            <View style={styles.buttons}>
+              {step > 1 ? <Button label="Back" variant="outlined" onPress={back} style={styles.button} /> : null}
+              <Button label="Next" onPress={next} style={styles.button} />
+            </View>
+          )
         }>
         <FormHeader step={step} onClose={close} />
         <ThemedText type="headingM" accessibilityRole="header">
           {STEP_TITLES[step - 1]}
         </ThemedText>
-        <Step answers={answers} update={update} errors={errors} />
+        {summary ? (
+          <SummaryStep answers={answers} onEdit={edit} />
+        ) : (
+          <Step answers={answers} update={update} errors={errors} />
+        )}
       </AuthLayout>
       <DiscardDialog
         visible={asking}
@@ -153,5 +212,14 @@ const styles = StyleSheet.create({
   },
   button: {
     flex: 1,
+  },
+  // Figma "Bottom bar" of the Summary: "Back" 112 wide, "Send gift request" the rest, 16 apart.
+  summaryButtons: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    gap: Spacing.three,
+  },
+  summaryBack: {
+    width: 112,
   },
 });

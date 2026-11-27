@@ -1,9 +1,138 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Screen } from '@/components/screen';
+import {
+  RequestAnswers,
+  SectionHeading,
+  TierSection,
+  type RequestAnswersData,
+} from '@/components/gift-request/request-answers';
+import { PickupSection, StatusSection } from '@/components/gift-request/status-section';
+import { StandardState } from '@/components/standard-state';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { BackButton } from '@/components/ui/back-button';
+import { FormSkeleton } from '@/components/ui/form-skeleton';
+import { Spacing } from '@/constants/theme';
+import { useScreenData } from '@/hooks/use-screen-data';
+import { protectedImage } from '@/lib/api/client';
+import { getGiftRequest, type GiftRequestDetails } from '@/lib/api/gift-requests';
+import { OccasionLabel, RecipientLabel, occasionAndRecipient } from '@/lib/gift-request-format';
+import { genderText } from '@/lib/gift-request-form';
 
-/** Stand-in route. The request details are built in T-02-14. */
+/** Section 3 "Your request": the answers as sent; an optional answer not given is null. */
+export function detailsData(g: GiftRequestDetails): RequestAnswersData {
+  return {
+    // With Other, the text the customer typed (how it is written is not decided — T-02-14).
+    occasion: g.occasion === 'other' && g.occasionOther ? g.occasionOther : OccasionLabel[g.occasion],
+    occasionDate: g.occasionDate,
+    relation:
+      g.recipientRelation === 'other' && g.recipientRelationOther
+        ? g.recipientRelationOther
+        : RecipientLabel[g.recipientRelation],
+    age: String(g.recipientAge),
+    gender: genderText(g.recipientGender),
+    likes: g.likes,
+    hobbies: g.hobbies || null,
+    avoid: g.avoid || null,
+    inspirationText: g.inspirationText || null,
+    // The API serves a photo only with the access token, so the thumbnails send it (T-02-08).
+    photos: g.photos.map((p) => ({ key: p.id, source: protectedImage(p.url, p.id) })),
+    links: g.inspirationLinks,
+  };
+}
+
+/**
+ * The request details (T-02-14; Figma 118:471, 115:473, 118:645, 118:558, 118:813, 118:726): one
+ * gift request as the customer sent it. Header: the back arrow, which opens "My Gift Requests",
+ * and "occasion · who" as the title. No bar at the bottom; nothing can be edited; no order ID.
+ *
+ * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 3 and 4 (T-02-14);
+ * the others are built by their own tasks in the places marked below, and until then are not on
+ * the screen:
+ *   1 the status and the timeline (T-05-07) · 2 the pickup address (T-05-07) · 5 the gift options
+ *   (T-03-09, T-03-10) · "Ask for a consultation" (T-08-03) · 6 the way into the chat (T-07-06) ·
+ *   3 "Your request" · 4 "Gifting tier" · 7 the review (T-06-06) · 8 the cancel button (T-05-10)
+ */
 export default function RequestDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <Screen title={`Request details (T-02-14) ${id ?? ''}`} />;
+  const insets = useSafeAreaInsets();
+  const load = useCallback(() => getGiftRequest(id ?? ''), [id]);
+  const { data, state } = useScreenData(load);
+
+  const back = () => router.navigate('/gift-requests');
+
+  return (
+    <ThemedView style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: Math.max(FRAME_PADDING_TOP, insets.top + Spacing.two),
+            paddingBottom: Math.max(FRAME_PADDING_BOTTOM, insets.bottom + Spacing.three),
+          },
+        ]}>
+        {/* Figma "Header": the arrow back, 24 below it the title (Heading/M). */}
+        <View style={styles.header}>
+          <BackButton onPress={back} />
+          {data ? (
+            <ThemedText type="headingM" accessibilityRole="header" testID="request title">
+              {occasionAndRecipient(data)}
+            </ThemedText>
+          ) : null}
+        </View>
+
+        <StandardState state={state} skeleton={<FormSkeleton />}>
+          {data ? (
+            <View style={styles.sections}>
+              {/* 1 · Status and timeline — T-05-07 */}
+              <StatusSection
+                status={data.status}
+                timeline={data.timeline ?? []}
+                refunded={data.status === 'canceled' && data.payment != null}
+              />
+              {/* 2 · Pickup address — T-05-07, from Ready for Pickup on, kept when Completed */}
+              {data.pickup ? <PickupSection address={data.pickup.address} note={data.pickup.note} /> : null}
+              {/* 5 · Gift options — T-03-09, T-03-10 */}
+              {/* "Ask for a consultation" — T-08-03, Signature and Prestige */}
+              {/* 6 · Chat — T-07-06 */}
+              <View style={styles.section} testID="section your request">
+                <SectionHeading title="Your request" />
+                <RequestAnswers data={detailsData(data)} />
+              </View>
+              <TierSection tier={data.tier} />
+              {/* 7 · Review — T-06-06, once Completed */}
+              {/* 8 · Cancel — T-05-10, while cancelling is allowed */}
+            </View>
+          ) : null}
+        </StandardState>
+      </ScrollView>
+    </ThemedView>
+  );
 }
+
+/** Figma frames of the request details (390 wide): the header starts 56 from the top. */
+const FRAME_PADDING_TOP = 56;
+const FRAME_PADDING_BOTTOM = 48;
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: Spacing.three,
+    gap: Spacing.five,
+  },
+  header: {
+    gap: Spacing.four,
+  },
+  sections: {
+    gap: Spacing.five,
+  },
+  section: {
+    gap: Spacing.twoHalf,
+  },
+});

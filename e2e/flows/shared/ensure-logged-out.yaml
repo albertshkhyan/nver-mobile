@@ -1,0 +1,18 @@
+appId: host.exp.Exponent
+---
+- runFlow: open-app.yaml
+- runFlow:
+    when:
+      visible: "Hello, .*"
+    commands:
+      - tapOn: "Profile"
+      - tapOn: "Log out"
+- runFlow:
+    when:
+      visible: "A gift worth giving"
+    commands:
+      - tapOn: "Skip"
+- extendedWaitUntil:
+    visible:
+      id: "Password input"
+    timeout: 30000

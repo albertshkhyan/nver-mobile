@@ -2,7 +2,8 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, RadiusFull, Spacing, StatusColors } from '@/constants/theme';
+import { StatusPill } from '@/components/gift-request/status-pill';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { GiftRequestItem } from '@/lib/api/gift-requests';
 import { StatusLabel, formatOccasionDate, occasionAndRecipient } from '@/lib/gift-request-format';
@@ -44,9 +45,7 @@ export function GiftRequestRow({ item, onPress }: { item: GiftRequestItem; onPre
           {date}
         </ThemedText>
       </View>
-      <View style={[styles.pill, { backgroundColor: StatusColors[item.status] }]}>
-        <ThemedText type="captionMedium">{status}</ThemedText>
-      </View>
+      <StatusPill status={item.status} />
     </Pressable>
   );
 }
@@ -79,10 +78,5 @@ const styles = StyleSheet.create({
   unread: {
     width: UNREAD_SIZE,
     height: UNREAD_SIZE,
-  },
-  pill: {
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
-    borderRadius: RadiusFull,
   },
 });

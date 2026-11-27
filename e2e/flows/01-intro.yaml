@@ -1,0 +1,40 @@
+appId: host.exp.Exponent
+name: 01-intro
+tags: [intro, T-01-07]
+# T-01-07 — the three intro screens on the first start, and not again on the next start.
+# Resets Expo Go, so the app starts as on a new phone.
+---
+- startRecording: 01-intro
+- stopApp
+- clearState
+- clearKeychain
+- openLink: exp://127.0.0.1:${E2E_PORT}
+- runFlow: shared/dismiss-expo-go.yaml
+- extendedWaitUntil:
+    visible: "A gift worth giving"
+    timeout: 90000
+- assertVisible: "Tell us the occasion, who the gift is for and what they like, and choose a gifting tier."
+- assertVisible: "Skip"
+- assertVisible: "Screen 1 of 3"
+- takeScreenshot: 01-intro-screen-1
+- tapOn: "Next"
+- assertVisible: "Chosen by your concierge"
+- assertVisible: "Your concierge proposes up to three gift options. Select the one you like."
+- assertVisible: "Screen 2 of 3"
+- tapOn: "Next"
+- assertVisible: "Pay, follow, collect"
+- assertVisible: "Pay in the app, follow the progress, and collect your gift when it is ready."
+- assertVisible: "Screen 3 of 3"
+- takeScreenshot: 01-intro-screen-3
+- tapOn: "Get started"
+- extendedWaitUntil:
+    visible:
+      id: "Password input"
+    timeout: 10000
+# The next start opens login, not the intro.
+- runFlow: shared/open-app.yaml
+- assertVisible:
+    id: "Password input"
+- assertNotVisible: "A gift worth giving"
+- takeScreenshot: 01-intro-next-start-login
+- stopRecording

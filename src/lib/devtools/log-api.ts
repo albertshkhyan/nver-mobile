@@ -1,3 +1,5 @@
+import { logApiLine } from './console-log';
+
 /** One API call, in the shape Reactotron shows on its timeline. */
 export type ApiExchange = {
   url: string;
@@ -16,6 +18,7 @@ export type ApiExchange = {
  */
 export function logApiExchange(exchange: ApiExchange): void {
   if (!__DEV__ || process.env.JEST_WORKER_ID != null) return;
+  logApiLine(exchange);
   void import('./reactotron')
     .then((mod) => {
       mod.reportApiExchange(exchange);

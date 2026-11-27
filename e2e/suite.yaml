@@ -1,0 +1,24 @@
+# The full suite: `yarn e2e:ios` runs the flows of e2e/flows in this order against the real API.
+# Kept outside e2e/flows so that Maestro does not load it for a single flow or a tag run.
+flows:
+  - "*.yaml"
+# Flows tagged creates-data send real gift requests: e2e/run.sh leaves them out of the default run
+# (--exclude-tags creates-data); `yarn e2e:ios:create` or --flow <name> runs them.
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 01-intro
+    - 02-auth-login
+    - 03-auth-register
+    - 04-auth-forgot-password
+    - 05-home
+    - 06-tabs
+    - 07-new-request-form
+    - 08-profile-name
+    - 09-change-password
+    - 10-logout
+    - 11-create-required-only
+    - 12-create-all-answers
+    - 13-create-edit-and-double-tap
+    - 14-leave-at-summary-sends-nothing
+    - 15-request-details

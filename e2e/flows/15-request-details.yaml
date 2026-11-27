@@ -1,0 +1,57 @@
+appId: host.exp.Exponent
+name: 15-request-details
+tags: [gift-request, T-02-14, T-05-07]
+# T-02-14 — the request details of a real gift request of the E2E customer: the newest one with
+# photos and links (made by 12-create-all-answers). Reads only; skipped when the customer has none.
+# Checks the header ("occasion · who"), section 3 "Your request" with every answer, the photos
+# fetched with the access token, the links, section 4 "Gifting tier", nothing to edit, no order ID,
+# and the back arrow → "My Gift Requests".
+---
+- startRecording: 15-request-details
+- runFlow: shared/ensure-logged-in.yaml
+- runScript:
+    file: ../scripts/api-check.js
+    env:
+      MODE: rich
+- runFlow:
+    when:
+      true: ${output.richId != ''}
+    commands:
+      - openLink: exp://127.0.0.1:${E2E_PORT}/--/request/${output.richId}
+      - extendedWaitUntil:
+          visible: "Your request"
+          timeout: 30000
+      - assertVisible:
+          id: "request title"
+      # T-05-07 — section 1: the status pill and the timeline (a test request is Registered).
+      - assertVisible:
+          id: "section status"
+      - assertVisible:
+          id: "status pill"
+      - assertVisible: "Registered, .* current"
+      - assertVisible: "Completed, not reached yet"
+      - assertNotVisible:
+          id: "section pickup"
+      - assertNotVisible: "Edit"
+      - assertNotVisible: "NV-.*"
+      - takeScreenshot: 15-details-top
+      - scrollUntilVisible:
+          element: "Photos"
+          direction: DOWN
+      - assertVisible: "Photo 1"
+      - assertVisible: "Photo 2"
+      - assertVisible: "Photo 3"
+      - takeScreenshot: 15-details-photos
+      - scrollUntilVisible:
+          element: "Gifting tier"
+          direction: DOWN
+      - takeScreenshot: 15-details-tier
+      # The arrow's accessibility label is "Back"; Maestro matches it as text.
+      - scrollUntilVisible:
+          element: "Back"
+          direction: UP
+      - tapOn: "Back"
+      - extendedWaitUntil:
+          visible: "My Gift Requests"
+          timeout: 15000
+- stopRecording

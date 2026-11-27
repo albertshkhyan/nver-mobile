@@ -1,0 +1,63 @@
+appId: host.exp.Exponent
+name: 11-create-required-only
+tags: [gift-request, create, creates-data, T-02-12]
+# Creates a gift request with the required answers only, on the real test server.
+#   - The Summary leaves the empty optional answers out, and the whole Inspiration group.
+#   - "Send gift request" sends once; the form closes and the request details open.
+#   - The server stored exactly the answers given; the optional ones are null; the tier is classic.
+#   - The new request shows on the home screen as Registered.
+# CREATES DATA ("E2E … please ignore"); runs only when named or with --tags create.
+---
+- startRecording: 11-create-required-only
+- runFlow: shared/ensure-logged-in.yaml
+- runFlow: shared/api-before.yaml
+- runFlow:
+    file: shared/required-steps.yaml
+    env:
+      LIKES: "E2E required only ${E2E_RUN_ID} - please ignore"
+- tapOn:
+    id: "tier Classic"
+- tapOn: "Next"
+# Summary
+- assertVisible: "Step 6 of 6"
+- assertVisible: "Birthday"
+- assertVisible: "Friend"
+- assertVisible: "34"
+- assertNotVisible: "Gender"
+- assertNotVisible: "Hobbies"
+- assertNotVisible: "What to avoid"
+- assertNotVisible: "Inspiration"
+- assertNotVisible: "Photos"
+- assertNotVisible: "Links"
+- assertVisible: "Send gift request"
+- takeScreenshot: 11-summary
+- tapOn: "Send gift request"
+# The form closes, the request details of the new gift request open (T-02-14 draws them later).
+- extendedWaitUntil:
+    visible: "Request details.*"
+    timeout: 30000
+- assertNotVisible: "Step 6 of 6"
+- takeScreenshot: 11-sent
+# What the server stored.
+- runFlow: shared/api-after.yaml
+- assertTrue: ${output.countAfter == output.countBefore + 1}
+- assertTrue: ${output.newest.status == 'registered'}
+- assertTrue: ${output.newest.occasion == 'birthday'}
+- assertTrue: ${output.newest.recipientRelation == 'friend'}
+- assertTrue: ${output.newest.recipientAge == 34}
+- assertTrue: ${output.newest.recipientGender == null}
+- assertTrue: ${output.newest.hobbies == null && output.newest.avoid == null}
+- assertTrue: ${output.newest.inspirationText == null && output.newest.inspirationLinks.length == 0}
+- assertTrue: ${output.newest.photos.length == 0}
+- assertTrue: ${output.newest.tier == 'classic'}
+- assertTrue: ${output.newest.likes.indexOf('E2E required only') == 0}
+- assertTrue: ${output.newest.orderId === undefined}
+# On the home screen as Registered.
+- runFlow: shared/open-app.yaml
+# The row is one accessibility element ("Birthday · Friend, 27 November 2026, Registered").
+- extendedWaitUntil:
+    visible: ".*Registered.*"
+    timeout: 20000
+- assertNotVisible: "You have no gift requests in progress."
+- takeScreenshot: 11-home-row
+- stopRecording

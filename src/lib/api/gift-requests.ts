@@ -1,4 +1,4 @@
-import { get } from './client';
+import { get, post, type UploadFile } from './client';
 
 /** GET /api/v1/gift-requests — the Backend Result of T-02-08. */
 export type GiftRequestStatus =
@@ -31,6 +31,8 @@ export type RecipientRelation =
   | 'client'
   | 'other';
 
+export type GiftingTier = 'classic' | 'signature' | 'prestige';
+
 export type GiftRequestItem = {
   id: string;
   status: GiftRequestStatus;
@@ -49,4 +51,64 @@ export type GiftRequestItem = {
 export async function listGiftRequests(): Promise<GiftRequestItem[]> {
   const result = await get<{ items: GiftRequestItem[] }>('/api/v1/gift-requests');
   return result.items;
+}
+
+/** The answer 201 of POST /api/v1/gift-requests (T-02-07 Result) — what the app uses of it. */
+export type CreatedGiftRequest = {
+  id: string;
+  status: GiftRequestStatus;
+  createdAt: string;
+};
+
+/**
+ * POST /api/v1/gift-requests (T-02-07) — sends the form once. With photos it is multipart:
+ * "data" (the answers as JSON) and up to 3 "photos" in the order they were added; without photos
+ * a plain JSON body. A new try of the same form carries the same formId, so the server gives back
+ * the first gift request instead of making a second (F-02 BR-27).
+ */
+export function createGiftRequest(
+  data: Record<string, unknown>,
+  photos: readonly UploadFile[],
+): Promise<CreatedGiftRequest> {
+  return post<CreatedGiftRequest>('/api/v1/gift-requests', {
+    auth: true,
+    body: data,
+    files: photos.length > 0 ? { field: 'photos', dataField: 'data', items: photos } : undefined,
+  });
+}
+
+/** A photo of a gift request; `url` is its path on the API, fetched with the access token. */
+export type GiftRequestPhoto = { id: string; contentType: string; sizeBytes: number; url: string };
+
+/** GET /api/v1/gift-requests/{id} — the Backend Result of T-02-08. No order ID (F-02 BR-17). */
+export type GiftRequestDetails = {
+  id: string;
+  status: GiftRequestStatus;
+  occasion: Occasion;
+  occasionOther: string | null;
+  /** YYYY-MM-DD */
+  occasionDate: string;
+  recipientRelation: RecipientRelation;
+  recipientRelationOther: string | null;
+  recipientAge: number;
+  recipientGender: 'female' | 'male' | null;
+  likes: string;
+  hobbies: string | null;
+  avoid: string | null;
+  inspirationText: string | null;
+  inspirationLinks: string[];
+  photos: GiftRequestPhoto[];
+  tier: GiftingTier;
+  createdAt: string;
+  /** Every status reached, the oldest first, each with its moment in UTC (T-05-05). */
+  timeline: { status: GiftRequestStatus; reachedAt: string }[];
+  /** Set with the move to Ready for Pickup and kept after it; null before (T-05-05). */
+  pickup: { address: string; note: string | null } | null;
+  /** null when not paid; a cancelled paid one has its refund (T-05-06, T-04-03). */
+  payment: { amountUsd: number; paidAt: string | null; refund: unknown } | null;
+};
+
+/** One gift request of the customer; 404 GIFT_REQUEST_NOT_FOUND for another's or an unknown id. */
+export function getGiftRequest(id: string): Promise<GiftRequestDetails> {
+  return get<GiftRequestDetails>(`/api/v1/gift-requests/${encodeURIComponent(id)}`);
 }

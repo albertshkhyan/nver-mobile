@@ -45,7 +45,9 @@ export const StatusLabel: Record<GiftRequestStatus, string> = {
 };
 
 /** "occasion · who the gift is for"; "other" shows the text the customer typed. */
-export function occasionAndRecipient(item: GiftRequestItem): string {
+export function occasionAndRecipient(
+  item: Pick<GiftRequestItem, 'occasion' | 'occasionOther' | 'recipientRelation' | 'recipientRelationOther'>,
+): string {
   const occasion =
     item.occasion === 'other' && item.occasionOther
       ? item.occasionOther

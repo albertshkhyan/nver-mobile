@@ -1,0 +1,27 @@
+# Steps 1 to 4 with the required answers only (Birthday, today; Friend, 34; what they like),
+# nothing on step 4; ends on step 5. LIKES is the "What they like" text.
+appId: host.exp.Exponent
+---
+- tapOn: "New gift request"
+- assertVisible: "Step 1 of 6"
+- tapOn:
+    id: "chip Birthday"
+- tapOn:
+    id: "date field"
+- tapOn: "Done"
+- tapOn: "Next"
+- tapOn:
+    id: "chip Friend"
+- tapOn:
+    id: "Age input"
+- inputText: "34"
+- tapOn: "Recipient"
+- tapOn: "Next"
+- tapOn:
+    id: "What they like input"
+- inputText: ${LIKES}
+- tapOn: "Preferences"
+- tapOn: "Next"
+- assertVisible: "Step 4 of 6"
+- tapOn: "Next"
+- assertVisible: "Step 5 of 6"

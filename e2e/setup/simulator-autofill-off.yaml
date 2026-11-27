@@ -1,0 +1,35 @@
+# One-time simulator setup, run by `yarn e2e:ios` before the flows: turns off AutoFill Passwords
+# and Suggest Strong Passwords. Otherwise iOS covers the app with "Save Password?" after each
+# login, and Maestro cannot see or tap that system sheet. Safe to run again: it only switches
+# a toggle that is on.
+appId: com.apple.Preferences
+---
+- launchApp:
+    stopApp: true
+- tapOn:
+    id: com.apple.settings.general
+- tapOn: "AutoFill & Passwords"
+- runFlow:
+    when:
+      visible:
+        id: AutoFillToggle
+        text: "1"
+    commands:
+      - tapOn:
+          text: "1"
+          childOf:
+            id: AutoFillToggle
+- runFlow:
+    when:
+      visible:
+        id: SuggestStrongPasswordsToggle
+        text: "1"
+    commands:
+      - tapOn:
+          text: "1"
+          childOf:
+            id: SuggestStrongPasswordsToggle
+- assertVisible:
+    id: AutoFillToggle
+    text: "0"
+- stopApp
