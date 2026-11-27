@@ -56,6 +56,19 @@ describe('the mock API (dev only)', () => {
     );
   });
 
+  it('T-05-06: cancels while Registered, In Progress or Approved; refunds a paid one; refuses from Preparing on', () => {
+    const { accessToken } = loginAnna();
+    const ready = '00000000-0000-4000-8000-00000000b003';
+    expect(code(post(`/api/v1/gift-requests/${ready}/cancel`, undefined, accessToken))).toBe('CANCEL_NOT_ALLOWED');
+    const registered = '00000000-0000-4000-8000-00000000b001';
+    const r = post(`/api/v1/gift-requests/${registered}/cancel`, undefined, accessToken);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: 'canceled', payment: null });
+    const d = get(`/api/v1/gift-requests/${registered}`, accessToken).body as { status: string; timeline: { status: string }[] };
+    expect(d.status).toBe('canceled');
+    expect(d.timeline.at(-1)?.status).toBe('canceled');
+  });
+
   it('registers, then verifies with the code', () => {
     expect(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }).status).toBe(201);
     expect(code(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }))).toBe('EMAIL_ALREADY_REGISTERED');

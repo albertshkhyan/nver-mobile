@@ -428,6 +428,20 @@ export function handleMockRequest(
       return ok(details(created), 201);
     }
   }
+  // T-05-06 — the customer cancels their gift request while Registered, In Progress or Approved.
+  const cancelPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/cancel$/.exec(path) : null;
+  if (user && cancelPath) {
+    const g = state.giftRequests.find((x) => x.id === cancelPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    if (!['registered', 'in_progress', 'approved'].includes(g.status as string)) return error(409, 'CANCEL_NOT_ALLOWED', path);
+    const canceledAt = new Date().toISOString();
+    g.status = 'canceled';
+    g.timeline = [...((g.timeline as unknown[]) ?? []), { status: 'canceled', reachedAt: canceledAt }];
+    const paid = g.payment as Record<string, unknown> | null;
+    if (paid) g.payment = { ...paid, refund: { status: 'succeeded', refundedAt: canceledAt } };
+    return ok({ id: g.id, status: 'canceled', canceledAt, payment: g.payment ?? null });
+  }
+
   // T-04-02 — paying for a gift option. The mock has no Stripe: on the In Progress seed request the
   // first gift option is paid, the second answers 409 GIFT_OPTION_CHANGED, the third 402
   // PAYMENT_FAILED, so every outcome of the checkout can be seen in development.
