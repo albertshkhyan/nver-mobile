@@ -56,6 +56,43 @@ function seedUsers(): Map<string, User> {
   return new Map(users.map((u) => [u.email, u]));
 }
 
+/** Gift options of the seed gift requests (T-03-05): three to choose from while In Progress, and
+ * the paid one marked selected from Approved on (also on the cancelled paid one). The mock keeps
+ * no image files, so the app shows the grey image place. */
+function seedGiftOptions(): Map<string, Record<string, unknown>[]> {
+  const option = (giftRequestId: string, n: number, title: string, priceUsd: number, description: string, selected = false) => {
+    const id = `00000000-0000-4000-8000-0000000c${giftRequestId.slice(-3)}${n}`;
+    return {
+      id,
+      title,
+      description,
+      priceUsd,
+      image: { id: `${id}-img`, contentType: 'image/jpeg', sizeBytes: 0, url: `/api/v1/gift-requests/${giftRequestId}/gift-options/${id}/images/${id}-img` },
+      selected,
+      createdAt: '2026-11-16T10:00:00.000Z',
+      updatedAt: '2026-11-16T10:00:00.000Z',
+    };
+  };
+  const scarf = 'A silk scarf hand-painted with peonies in soft watercolours, in her favourite colours of the garden. It comes in a linen box with a handwritten card and a small bouquet of dried lavender from the same garden.';
+  const gr = (n: string) => `00000000-0000-4000-8000-00000000${n}`;
+  return new Map([
+    [gr('b002'), [
+      option(gr('b002'), 1, 'Hand-painted silk scarf and gift box', 1250, scarf),
+      option(gr('b002'), 2, 'Porcelain tea set for two', 980, 'Fine bone china with a gold rim, for slow afternoons.'),
+      option(gr('b002'), 3, 'Garden tools in a leather roll', 640, 'Five forged tools, oak handles, a roll she can carry.'),
+    ]],
+    [gr('b003'), [
+      option(gr('b003'), 1, 'Espresso machine, brushed steel', 4200, 'A compact machine for the office, with a grinder.', true),
+      option(gr('b003'), 2, 'Single-origin coffee subscription', 3600, 'Twelve months of beans from small farms.'),
+    ]],
+    [gr('b004'), [option(gr('b004'), 1, 'Weekend in Dilijan', 1800, 'Two nights in a forest lodge, for two.', true)]],
+    [gr('b005'), [
+      option(gr('b005'), 1, 'First editions set', 700, 'Three first editions of her favourite novels.'),
+      option(gr('b005'), 2, 'Leather reading journal', 650, 'Hand-stitched, with her initials.', true),
+    ]],
+  ]);
+}
+
 function seedGiftRequests(): GiftRequest[] {
   const anna = '00000000-0000-4000-8000-00000000a001';
   const base = {
@@ -88,6 +125,8 @@ function seedGiftRequests(): GiftRequest[] {
 const state = {
   users: seedUsers(),
   giftRequests: seedGiftRequests(),
+  /** giftRequestId → its gift options (T-03-05), in the order they were created. */
+  giftOptions: seedGiftOptions(),
   /** refreshToken → e-mail; removed at logout. */
   refreshTokens: new Map<string, string>(),
   /** Accounts whose password-reset code is still good (no expiry or tries in the mock). */
@@ -98,6 +137,7 @@ const state = {
 export function resetMockServer() {
   state.users = seedUsers();
   state.giftRequests = seedGiftRequests();
+  state.giftOptions = seedGiftOptions();
   state.refreshTokens.clear();
   state.resetCodes.clear();
 }
@@ -370,6 +410,12 @@ export function handleMockRequest(
       state.giftRequests.push(created);
       return ok(details(created), 201);
     }
+  }
+  // T-03-05 — the gift options of the customer's own gift request.
+  const options = user && method === 'GET' ? /^\/api\/v1\/gift-requests\/([^/]+)\/gift-options$/.exec(path) : null;
+  if (user && options) {
+    const g = state.giftRequests.find((x) => x.id === options[1] && x.customerId === user.id);
+    return g ? ok({ items: state.giftOptions.get(g.id) ?? [] }) : error(404, 'GIFT_REQUEST_NOT_FOUND', path);
   }
   const one = user && method === 'GET' ? /^\/api\/v1\/gift-requests\/([^/]+)$/.exec(path) : null;
   if (user && one) {

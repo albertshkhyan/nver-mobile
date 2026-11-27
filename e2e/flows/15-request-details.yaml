@@ -1,6 +1,6 @@
 appId: host.exp.Exponent
 name: 15-request-details
-tags: [gift-request, T-02-14, T-05-07]
+tags: [gift-request, T-02-14, T-05-07, T-03-09]
 # T-02-14 — the request details of a real gift request of the E2E customer: the newest one with
 # photos and links (made by 12-create-all-answers). Reads only; skipped when the customer has none.
 # Checks the header ("occasion · who"), section 3 "Your request" with every answer, the photos
@@ -32,6 +32,13 @@ tags: [gift-request, T-02-14, T-05-07]
       - assertVisible: "Completed, not reached yet"
       - assertNotVisible:
           id: "section pickup"
+      # T-03-09 — section 5: a Registered request has the empty place, no card, no select button.
+      - scrollUntilVisible:
+          element: "Gift options"
+          direction: DOWN
+      - assertVisible: "Your concierge is preparing up to three gift options. They will appear here."
+      - assertNotVisible: "Select this option"
+      - takeScreenshot: 15-details-gift-options
       - assertNotVisible: "Edit"
       - assertNotVisible: "NV-.*"
       - takeScreenshot: 15-details-top
