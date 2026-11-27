@@ -294,7 +294,10 @@ export function handleMockRequest(
 
   // Everything below needs a customer's access token.
   const user = authUser(headers.Authorization);
-  const protectedPath = path.startsWith('/api/v1/users/') || path.startsWith('/api/v1/gift-requests');
+  const protectedPath =
+    path.startsWith('/api/v1/users/') ||
+    path.startsWith('/api/v1/gift-requests') ||
+    path.startsWith('/api/v1/reviews/');
   if (protectedPath && !user) return error(401, 'UNAUTHORIZED', path);
 
   // T-01-06 — profile
@@ -313,6 +316,9 @@ export function handleMockRequest(
     user.password = b.newPassword;
     return { status: 204 };
   }
+
+  // T-06-04 — the reviews for the home screen. The mock has no approved review, so part 4 stays hidden.
+  if (user && method === 'GET' && path === '/api/v1/reviews/home') return ok({ items: [] });
 
   // T-02-07, T-02-08 — gift requests
   if (user && path === '/api/v1/gift-requests') {
