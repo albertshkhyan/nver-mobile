@@ -67,6 +67,8 @@ export default function RootLayout() {
           <Stack.Screen name="new-request" options={{ gestureEnabled: false }} />
           <Stack.Screen name="request/[id]" />
           <Stack.Screen name="change-password" />
+          {/* The checkout (T-04-04): over the request details, left only with "×" or its buttons. */}
+          <Stack.Screen name="checkout" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!isLoggedIn}>
           <Stack.Protected guard={!introShown && !hadSession}>

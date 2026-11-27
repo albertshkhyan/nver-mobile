@@ -114,9 +114,10 @@ export default function RequestDetailsScreen() {
     }
   };
 
-  // "Select this option" opens the checkout of T-04-04, which is not built yet. The tap marks
-  // nothing as selected (F-03 BR-8): only a paid gift option is.
-  const select = (_option: GiftOption) => {};
+  // "Select this option" opens the checkout (T-04-04). The tap marks nothing as selected (F-03
+  // BR-8): only a paid gift option is, which the screen reads again when it comes back into view.
+  const select = (option: GiftOption) =>
+    router.push({ pathname: '/checkout', params: { id: id ?? '', optionId: option.id } });
 
   const back = () => router.navigate('/gift-requests');
 
