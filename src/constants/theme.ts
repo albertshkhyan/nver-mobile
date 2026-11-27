@@ -25,6 +25,8 @@ export const Colors = {
     backgroundSubtle: '#F7F6F3',
     // Figma color/accent/default — taps such as "Log in", "Send again"
     accent: '#2383E2',
+    // Figma color/accent/subtle — "Ask for a consultation"
+    accentSubtle: '#DDEBF1',
     // Figma color/danger/default — field errors
     danger: '#E03E3E',
     // Figma color/success/default — "A new code was sent to your e-mail."
@@ -46,6 +48,7 @@ export const Colors = {
     textOnInverse: '#141210',
     backgroundSubtle: '#1C1916',
     accent: '#529CCA',
+    accentSubtle: '#1E2D36',
     danger: '#FF7369',
     success: '#4DAB9A',
     border: '#322C28',

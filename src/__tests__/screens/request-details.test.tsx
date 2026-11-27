@@ -6,6 +6,7 @@ import RequestDetailsScreen, { detailsData } from '@/app/request/[id]';
 import { ApiError } from '@/lib/api/client';
 import {
   askForAlternatives,
+  askForConsultation,
   cancelGiftRequest,
   getGiftRequest,
   listComments,
@@ -33,6 +34,7 @@ jest.mock('@/lib/api/gift-requests', () => ({
   listComments: jest.fn(),
   writeComment: jest.fn(),
   askForAlternatives: jest.fn(),
+  askForConsultation: jest.fn(),
 }));
 const mockGet = getGiftRequest as jest.MockedFunction<typeof getGiftRequest>;
 const mockOptions = listGiftOptions as jest.MockedFunction<typeof listGiftOptions>;
@@ -40,6 +42,7 @@ const mockComments = listComments as jest.MockedFunction<typeof listComments>;
 const mockWrite = writeComment as jest.MockedFunction<typeof writeComment>;
 const mockAsk = askForAlternatives as jest.MockedFunction<typeof askForAlternatives>;
 const mockCancel = cancelGiftRequest as jest.MockedFunction<typeof cancelGiftRequest>;
+const mockConsult = askForConsultation as jest.MockedFunction<typeof askForConsultation>;
 
 const base: GiftRequestDetails = {
   id: 'req-1',
@@ -62,6 +65,7 @@ const base: GiftRequestDetails = {
   timeline: [{ status: 'registered', reachedAt: '2026-11-20T10:24:00.000Z' }],
   pickup: null,
   payment: null,
+  consultationRequestedAt: null,
 };
 
 describe('T-02-14 the request details', () => {
@@ -371,6 +375,67 @@ describe('T-02-14 the request details', () => {
       await render(<RequestDetailsScreen />);
       await screen.findByText('Birthday · Parent');
       expect(screen.queryByText('Ask for alternatives')).toBeNull();
+    });
+  });
+
+  describe('T-08-03 asking for a consultation', () => {
+    it('Signature and Prestige while Registered or In Progress → the button; Classic or Approved and later → none', async () => {
+      for (const [tier, status] of [
+        ['signature', 'registered'],
+        ['signature', 'in_progress'],
+        ['prestige', 'registered'],
+        ['prestige', 'in_progress'],
+      ] as const) {
+        mockGet.mockResolvedValue({ ...base, tier, status });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        await screen.findByText('Birthday · Parent');
+        expect(screen.getByText('Ask for a consultation')).toBeTruthy();
+        await unmount();
+      }
+      for (const [tier, status] of [
+        ['classic', 'registered'],
+        ['classic', 'in_progress'],
+        ['signature', 'approved'],
+        ['prestige', 'preparing'],
+        ['signature', 'completed'],
+        ['prestige', 'canceled'],
+      ] as const) {
+        mockGet.mockResolvedValue({ ...base, tier, status, timeline: [] });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        await screen.findByText('Birthday · Parent');
+        expect(screen.queryByText('Ask for a consultation')).toBeNull();
+        expect(screen.queryByText('Consultation requested')).toBeNull();
+        await unmount();
+      }
+    });
+
+    it('pressing → sent at once with no question; then "Consultation requested" in its place', async () => {
+      mockGet.mockResolvedValue(base);
+      mockConsult.mockResolvedValue({ requestedAt: '2026-11-27T12:00:00Z', chatMessageId: 'm-1' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      mockGet.mockResolvedValue({ ...base, consultationRequestedAt: '2026-11-27T12:00:00Z' });
+      await fireEvent.press(screen.getByTestId('consultation button'));
+      expect(mockConsult).toHaveBeenCalledWith('req-1');
+      expect(await screen.findByText('Consultation requested')).toBeTruthy();
+      expect(screen.getByText('Your concierge will arrange it in the chat.')).toBeTruthy();
+      expect(screen.queryByTestId('consultation button')).toBeNull();
+    });
+
+    it('opened again after asking → the box, no button', async () => {
+      mockGet.mockResolvedValue({ ...base, tier: 'prestige', status: 'in_progress', consultationRequestedAt: '2026-11-26T09:00:00Z' });
+      await render(<RequestDetailsScreen />);
+      expect(await screen.findByText('Consultation requested')).toBeTruthy();
+      expect(screen.queryByText('Ask for a consultation')).toBeNull();
+    });
+
+    it('a refusal → "Something went wrong — try again"', async () => {
+      mockGet.mockResolvedValue(base);
+      mockConsult.mockRejectedValue(new ApiError(409, 'CONSULTATION_ALREADY_REQUESTED'));
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      await fireEvent.press(screen.getByTestId('consultation button'));
+      expect(await screen.findByText('Something went wrong — try again')).toBeTruthy();
     });
   });
 

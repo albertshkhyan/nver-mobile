@@ -106,6 +106,8 @@ export type GiftRequestDetails = {
   pickup: { address: string; note: string | null } | null;
   /** null when not paid; a cancelled paid one has its refund (T-05-06, T-04-03). */
   payment: { amountUsd: number; paidAt: string | null; refund: unknown } | null;
+  /** When the customer asked for a consultation; null until then (T-08-02). */
+  consultationRequestedAt: string | null;
 };
 
 /** One gift request of the customer; 404 GIFT_REQUEST_NOT_FOUND for another's or an unknown id. */
@@ -216,4 +218,13 @@ export function cancelGiftRequest(
   giftRequestId: string,
 ): Promise<{ id: string; status: 'canceled'; canceledAt: string; payment: GiftRequestDetails['payment'] }> {
   return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/cancel`, { auth: true });
+}
+
+/**
+ * POST /api/v1/gift-requests/{giftRequestId}/consultation — the Backend Result of T-08-02. No body.
+ * Refusals: 409 CONSULTATION_ALREADY_REQUESTED, CONSULTATION_NOT_IN_TIER (Classic),
+ * CONSULTATION_NOT_IN_STATUS (Approved or later, Canceled); 404 GIFT_REQUEST_NOT_FOUND.
+ */
+export function askForConsultation(giftRequestId: string): Promise<{ requestedAt: string; chatMessageId: string }> {
+  return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/consultation`, { auth: true });
 }

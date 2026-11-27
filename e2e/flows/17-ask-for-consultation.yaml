@@ -1,0 +1,71 @@
+appId: host.exp.Exponent
+name: 17-ask-for-consultation
+tags: [gift-request, create, creates-data, T-08-03]
+# T-08-03 — "Ask for a consultation" on the real test server: sends a new Signature gift request
+# ("E2E … please ignore"), then on its request details: the button under the gift options, pressed
+# once with no question → "Consultation requested" in its place; the server keeps
+# consultationRequestedAt. The request is then cancelled so it does not wait for the concierge.
+# CREATES DATA; runs only when named or with --tags create.
+---
+- startRecording: 17-ask-for-consultation
+- runFlow: shared/ensure-logged-in.yaml
+- runFlow:
+    file: shared/required-steps.yaml
+    env:
+      LIKES: "E2E consultation ${E2E_RUN_ID} - please ignore"
+- tapOn:
+    id: "tier Signature"
+- tapOn: "Next"
+- tapOn: "Send gift request"
+- extendedWaitUntil:
+    visible: "Your request"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "consultation button"
+    direction: DOWN
+- assertVisible: "Ask for a consultation"
+- takeScreenshot: 17-button
+# Sent at once: no question.
+- tapOn:
+    id: "consultation button"
+- extendedWaitUntil:
+    visible: "Consultation requested"
+    timeout: 20000
+- assertVisible: "Your concierge will arrange it in the chat."
+- assertNotVisible:
+    id: "consultation button"
+- takeScreenshot: 17-requested
+# What the server stored.
+- runFlow: shared/api-after.yaml
+- assertTrue: ${output.newest.tier == 'signature'}
+- assertTrue: ${output.newest.consultationRequestedAt != null}
+# Opened again: still the box.
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "tab pending"
+    timeout: 15000
+- tapOn: ".*Registered.*"
+- extendedWaitUntil:
+    visible:
+      id: "request title"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Consultation requested"
+    direction: DOWN
+- assertNotVisible:
+    id: "consultation button"
+# Clean up: cancel the test request.
+- scrollUntilVisible:
+    element:
+      id: "cancel button"
+    direction: DOWN
+- tapOn:
+    id: "cancel button"
+- tapOn:
+    id: "cancel confirm"
+- extendedWaitUntil:
+    visible: "Canceled, .*"
+    timeout: 20000
+- stopRecording

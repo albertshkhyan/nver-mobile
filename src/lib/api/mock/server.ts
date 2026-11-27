@@ -119,6 +119,7 @@ function seedGiftRequests(): GiftRequest[] {
     hasUnreadMessage: false,
     pickup: null,
     payment: null,
+    consultationRequestedAt: null,
   };
   /** The timeline of T-05-05: every status up to `upTo`, a day apart from `from`. */
   const tl = (from: string, ...statuses: string[]) =>
@@ -420,6 +421,7 @@ export function handleMockRequest(
         createdAt: new Date().toISOString(),
         pickup: null,
         payment: null,
+        consultationRequestedAt: null,
       };
       created.timeline = [{ status: 'registered', reachedAt: created.createdAt }];
       for (const f of ['hobbies', 'avoid', 'inspirationText', 'recipientGender'])
@@ -427,6 +429,19 @@ export function handleMockRequest(
       state.giftRequests.push(created);
       return ok(details(created), 201);
     }
+  }
+  // T-08-02 — the customer asks for a consultation, once per Signature or Prestige gift request
+  // while Registered or In Progress. The mock has no chat: the line in the chat is not kept.
+  const consultPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/consultation$/.exec(path) : null;
+  if (user && consultPath) {
+    const g = state.giftRequests.find((x) => x.id === consultPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    if (g.consultationRequestedAt) return error(409, 'CONSULTATION_ALREADY_REQUESTED', path);
+    if (!['signature', 'prestige'].includes(g.tier as string)) return error(409, 'CONSULTATION_NOT_IN_TIER', path);
+    if (!['registered', 'in_progress'].includes(g.status as string)) return error(409, 'CONSULTATION_NOT_IN_STATUS', path);
+    const requestedAt = new Date().toISOString();
+    g.consultationRequestedAt = requestedAt;
+    return ok({ requestedAt, chatMessageId: uuid() }, 201);
   }
   // T-05-06 — the customer cancels their gift request while Registered, In Progress or Approved.
   const cancelPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/cancel$/.exec(path) : null;

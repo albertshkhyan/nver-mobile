@@ -10,6 +10,7 @@ import {
   type RequestAnswersData,
 } from '@/components/gift-request/request-answers';
 import { CancelSection } from '@/components/gift-request/cancel-section';
+import { ConsultationSection } from '@/components/gift-request/consultation-section';
 import { GiftOptionsSection } from '@/components/gift-request/gift-options-section';
 import { PickupSection, StatusSection } from '@/components/gift-request/status-section';
 import { StandardState } from '@/components/standard-state';
@@ -23,6 +24,7 @@ import { useScreenData } from '@/hooks/use-screen-data';
 import { protectedImage } from '@/lib/api/client';
 import {
   askForAlternatives,
+  askForConsultation,
   cancelGiftRequest,
   getGiftRequest,
   listComments,
@@ -64,7 +66,7 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
  * and "occasion · who" as the title. No bar at the bottom; nothing can be edited; no order ID.
  *
  * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 5 (T-03-09, T-03-10),
- * 3 and 4 (T-02-14), 8 (T-05-10);
+ * "Ask for a consultation" (T-08-03), 3 and 4 (T-02-14), 8 (T-05-10);
  * the others are built by their own tasks in the places marked below, and until then are not on
  * the screen:
  *   1 the status and the timeline (T-05-07) · 2 the pickup address (T-05-07) · 5 the gift options
@@ -131,6 +133,19 @@ export default function RequestDetailsScreen() {
     }
   };
 
+  // "Ask for a consultation" (T-08-03): sent at once, with no question. The screen reads the gift
+  // request again, which then has consultationRequestedAt and shows "Consultation requested" in
+  // place of the button. A refusal (409 CONSULTATION_ALREADY_REQUESTED, CONSULTATION_NOT_IN_TIER,
+  // CONSULTATION_NOT_IN_STATUS) has no text of its own: the standard error.
+  const askConsultation = async () => {
+    try {
+      await sending.run(() => askForConsultation(id ?? ''));
+      reload();
+    } catch (error) {
+      sending.fail(error);
+    }
+  };
+
   // "Select this option" opens the checkout (T-04-04). The tap marks nothing as selected (F-03
   // BR-8): only a paid gift option is, which the screen reads again when it comes back into view.
   const select = (option: GiftOption) =>
@@ -183,6 +198,12 @@ export default function RequestDetailsScreen() {
                 onAskForAlternatives={askAlternatives}
               />
               {/* "Ask for a consultation" — T-08-03, Signature and Prestige */}
+              <ConsultationSection
+                tier={data.tier}
+                status={data.status}
+                requestedAt={data.consultationRequestedAt}
+                onAsk={askConsultation}
+              />
               {/* 6 · Chat — T-07-06 */}
               <View style={styles.section} testID="section your request">
                 <SectionHeading title="Your request" />
