@@ -7,6 +7,7 @@ import {
 import {
   DarkTheme,
   DefaultTheme,
+  router,
   Stack,
   ThemeProvider,
   useGlobalSearchParams,
@@ -18,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { installCrashLogger, logScreen } from '@/lib/devtools/console-log';
 import { wasIntroShown } from '@/lib/intro';
+import { listenForPushes, registerThisPhone } from '@/lib/push';
 import { loadSession, useHadSession, useIsLoggedIn } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
@@ -52,6 +54,16 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);
+
+  // T-09-04: while logged in, the phone's push token is on the server (again after every login),
+  // and a tap on a push notification opens the request details of its gift request. A tap while
+  // logged out opens nothing more than the login screen (not decided on the card — raised with
+  // the PM).
+  useEffect(() => {
+    if (!ready || !isLoggedIn) return;
+    registerThisPhone().catch(() => undefined);
+    return listenForPushes((id) => router.push({ pathname: '/request/[id]', params: { id } }));
+  }, [ready, isLoggedIn]);
 
   if (!ready) return null;
 

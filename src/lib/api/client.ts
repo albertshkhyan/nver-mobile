@@ -74,7 +74,7 @@ export type UploadFile = { uri: string; name: string; type: string };
 export const UPLOAD_TIMEOUT_MS = 120_000;
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: Record<string, unknown>;
   /**
    * Sends multipart/form-data instead of JSON: the body as one JSON string in `dataField`, and

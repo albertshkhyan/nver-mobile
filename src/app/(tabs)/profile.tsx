@@ -11,6 +11,7 @@ import { logout } from '@/lib/api/auth';
 import { getMe, updateName } from '@/lib/api/users';
 import { AuthText, checkFullName, failedFields } from '@/lib/auth-form';
 import { profileFlow } from '@/lib/profile-flow';
+import { unregisterThisPhone } from '@/lib/push';
 import { endSession, getSession } from '@/lib/session';
 
 /** T-01-12 — the user profile (Figma 98:1168, 98:1219, 99:367, 99:482). */
@@ -50,6 +51,8 @@ export default function ProfileScreen() {
   const onLogOut = () =>
     submit(async () => {
       const { refreshToken } = getSession();
+      // T-09-04: the phone gives its push token back first, while it is still logged in.
+      await unregisterThisPhone();
       try {
         if (refreshToken) await logout(refreshToken);
       } catch {
