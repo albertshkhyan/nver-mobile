@@ -59,6 +59,16 @@ export E2E_PASSWORD="${E2E_PASSWORD:-$(from_env_local E2E_USER_PASSWORD)}"
 [[ -n "$E2E_PASSWORD" ]] || export E2E_PASSWORD="$(from_env_local EXPO_PUBLIC_REAL_USER_1_PASSWORD)"
 [[ -n "$E2E_EMAIL" && -n "$E2E_PASSWORD" ]] || die "No E2E customer: set E2E_USER_EMAIL and E2E_USER_PASSWORD in .env.local (e2e/README.md)."
 
+# In development Expo builds the EXPO_PUBLIC_* values of .env.local (and .env.development.local)
+# into the app even over the shell, so those files must not point the app elsewhere.
+for f in .env.development.local .env.local; do
+  [[ -f "$f" ]] || continue
+  mock="$(sed -n 's/^EXPO_PUBLIC_API_MOCK=//p' "$f" | tail -1 | tr -d "\"' ")"
+  url="$(sed -n 's/^EXPO_PUBLIC_API_URL=//p' "$f" | tail -1 | tr -d "\"' ")"
+  [[ "$mock" == "1" ]] && die "$f has EXPO_PUBLIC_API_MOCK=1: the E2E app would answer from the mock. Set it to 0 (or comment it out) for the run."
+  [[ -n "$url" && "${url%/}" != "${E2E_API_URL%/}" ]] && die "$f has EXPO_PUBLIC_API_URL=$url, not $E2E_API_URL. Make them the same (or comment it out) for the run."
+done
+
 if lsof -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
   die "Port $PORT is in use. Stop that process or pick another port: E2E_PORT=8091 yarn e2e:ios"
 fi

@@ -1,6 +1,6 @@
 appId: host.exp.Exponent
 name: 15-request-details
-tags: [gift-request, T-02-14]
+tags: [gift-request, T-02-14, T-05-07]
 # T-02-14 — the request details of a real gift request of the E2E customer: the newest one with
 # photos and links (made by 12-create-all-answers). Reads only; skipped when the customer has none.
 # Checks the header ("occasion · who"), section 3 "Your request" with every answer, the photos
@@ -23,6 +23,15 @@ tags: [gift-request, T-02-14]
           timeout: 30000
       - assertVisible:
           id: "request title"
+      # T-05-07 — section 1: the status pill and the timeline (a test request is Registered).
+      - assertVisible:
+          id: "section status"
+      - assertVisible:
+          id: "status pill"
+      - assertVisible: "Registered, .* current"
+      - assertVisible: "Completed, not reached yet"
+      - assertNotVisible:
+          id: "section pickup"
       - assertNotVisible: "Edit"
       - assertNotVisible: "NV-.*"
       - takeScreenshot: 15-details-top
