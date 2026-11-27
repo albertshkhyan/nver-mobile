@@ -135,3 +135,40 @@ export async function listGiftOptions(giftRequestId: string): Promise<GiftOption
   );
   return result.items;
 }
+
+/** A comment of the customer on a gift option (T-03-06 Result). */
+export type GiftOptionComment = { id: string; text: string; createdAt: string };
+
+const optionPath = (giftRequestId: string, giftOptionId: string) =>
+  `/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/gift-options/${encodeURIComponent(giftOptionId)}`;
+
+/** The comments of one gift option, the oldest first; [] when none. */
+export async function listComments(giftRequestId: string, giftOptionId: string): Promise<GiftOptionComment[]> {
+  const result = await get<{ items: GiftOptionComment[] }>(`${optionPath(giftRequestId, giftOptionId)}/comments`);
+  return result.items;
+}
+
+/**
+ * Writes a comment, 1 to 500 characters (T-03-06): 201 with the comment. Refused: 400
+ * VALIDATION_FAILED (empty or too long), 409 GIFT_REQUEST_NOT_IN_PROGRESS, 404 GIFT_OPTION_NOT_FOUND.
+ */
+export function writeComment(giftRequestId: string, giftOptionId: string, text: string): Promise<GiftOptionComment> {
+  return post<GiftOptionComment>(`${optionPath(giftRequestId, giftOptionId)}/comments`, {
+    auth: true,
+    body: { text },
+  });
+}
+
+/**
+ * Asks for alternatives with an optional note of up to 500 characters (T-03-06): 201. Refused:
+ * 409 GIFT_REQUEST_NOT_IN_PROGRESS, 409 GIFT_REQUEST_HAS_NO_GIFT_OPTIONS.
+ */
+export function askForAlternatives(
+  giftRequestId: string,
+  note: string | null,
+): Promise<{ id: string; note: string | null; createdAt: string }> {
+  return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/alternatives-requests`, {
+    auth: true,
+    body: { note },
+  });
+}

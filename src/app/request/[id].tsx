@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,12 +17,17 @@ import { ThemedView } from '@/components/themed-view';
 import { BackButton } from '@/components/ui/back-button';
 import { FormSkeleton } from '@/components/ui/form-skeleton';
 import { Spacing } from '@/constants/theme';
+import { useRequest } from '@/hooks/use-request';
 import { useScreenData } from '@/hooks/use-screen-data';
 import { protectedImage } from '@/lib/api/client';
 import {
+  askForAlternatives,
   getGiftRequest,
+  listComments,
   listGiftOptions,
+  writeComment,
   type GiftOption,
+  type GiftOptionComment,
   type GiftRequestDetails,
 } from '@/lib/api/gift-requests';
 import { giftOptionsView } from '@/lib/gift-options';
@@ -67,13 +72,47 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
 export default function RequestDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  // The details and their gift options (T-03-09) are read together; either failing shows the
-  // standard error of the screen.
+  // The details, their gift options (T-03-09) and the comments of each gift option (T-03-10) are
+  // read together; any of them failing shows the standard error of the screen. The server gives
+  // the comments by gift option (T-03-06), so there is one call per gift option.
   const load = useCallback(async () => {
     const [details, giftOptions] = await Promise.all([getGiftRequest(id ?? ''), listGiftOptions(id ?? '')]);
-    return { ...details, giftOptions };
+    const lists = await Promise.all(giftOptions.map((o) => listComments(id ?? '', o.id)));
+    const comments: Record<string, GiftOptionComment[]> = {};
+    giftOptions.forEach((o, i) => {
+      comments[o.id] = lists[i];
+    });
+    return { ...details, giftOptions, comments };
   }, [id]);
   const { data, state } = useScreenData(load);
+
+  // Comments sent on this visit, shown under the older ones without reading everything again.
+  const [sentComments, setSentComments] = useState<Record<string, GiftOptionComment[]>>({});
+  // Sending a comment or a request: the standard loading and error states (T-01-08) over the screen.
+  const sending = useRequest();
+
+  const comment = async (option: GiftOption, text: string) => {
+    try {
+      const saved = await sending.run(() => writeComment(id ?? '', option.id, text));
+      setSentComments((c) => ({ ...c, [option.id]: [...(c[option.id] ?? []), saved] }));
+      return true;
+    } catch (error) {
+      // 409 GIFT_REQUEST_NOT_IN_PROGRESS, 404 GIFT_OPTION_NOT_FOUND and the rest have no text of
+      // their own on the card: the standard error.
+      sending.fail(error);
+      return false;
+    }
+  };
+
+  const askAlternatives = async (note: string | null) => {
+    try {
+      await sending.run(() => askForAlternatives(id ?? '', note));
+      return true;
+    } catch (error) {
+      sending.fail(error);
+      return false;
+    }
+  };
 
   // "Select this option" opens the checkout of T-04-04, which is not built yet. The tap marks
   // nothing as selected (F-03 BR-8): only a paid gift option is.
@@ -84,6 +123,10 @@ export default function RequestDetailsScreen() {
   return (
     <ThemedView style={styles.screen}>
       <ScrollView
+        // A tap on a button while the keyboard is open (the comment's send arrow, "Send" in the
+        // alternatives sheet, which React Native routes through this ScrollView) acts at once
+        // instead of only closing the keyboard.
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.content,
           {
@@ -113,7 +156,13 @@ export default function RequestDetailsScreen() {
               {/* 2 · Pickup address — T-05-07, from Ready for Pickup on, kept when Completed */}
               {data.pickup ? <PickupSection address={data.pickup.address} note={data.pickup.note} /> : null}
               {/* 5 · Gift options — T-03-09 (comments and "Ask for alternatives": T-03-10) */}
-              <GiftOptionsSection view={giftOptionsView(data.status, data.giftOptions)} onSelect={select} />
+              <GiftOptionsSection
+                view={giftOptionsView(data.status, data.giftOptions)}
+                onSelect={select}
+                comments={withSent(data.comments, sentComments)}
+                onComment={comment}
+                onAskForAlternatives={askAlternatives}
+              />
               {/* "Ask for a consultation" — T-08-03, Signature and Prestige */}
               {/* 6 · Chat — T-07-06 */}
               <View style={styles.section} testID="section your request">
@@ -127,8 +176,26 @@ export default function RequestDetailsScreen() {
           ) : null}
         </StandardState>
       </ScrollView>
+      {sending.state !== 'ready' ? (
+        <ThemedView style={StyleSheet.absoluteFill}>
+          <StandardState state={sending.state} skeleton={<FormSkeleton />} />
+        </ThemedView>
+      ) : null}
     </ThemedView>
   );
+}
+
+/** The comments read from the server, with the ones sent on this visit after them. */
+function withSent(
+  loaded: Record<string, GiftOptionComment[]>,
+  sent: Record<string, GiftOptionComment[]>,
+): Record<string, GiftOptionComment[]> {
+  const all: Record<string, GiftOptionComment[]> = { ...loaded };
+  for (const [optionId, list] of Object.entries(sent)) {
+    const known = new Set((all[optionId] ?? []).map((c) => c.id));
+    all[optionId] = [...(all[optionId] ?? []), ...list.filter((c) => !known.has(c.id))];
+  }
+  return all;
 }
 
 /** Figma frames of the request details (390 wide): the header starts 56 from the top. */

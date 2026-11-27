@@ -16,6 +16,8 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
   success?: string;
   /** A tap inside the field on its right, e.g. "Save" of the profile name. */
   trailing?: ReactNode;
+  /** A charcoal border while the person types (the comment field of T-03-10). */
+  active?: boolean;
   /** Shown greyed and not editable (Figma "Read-only"). */
   readOnly?: boolean;
 };
@@ -30,6 +32,7 @@ export function TextField({
   invalid,
   success,
   trailing,
+  active,
   readOnly,
   ...input
 }: TextFieldProps) {
@@ -43,7 +46,7 @@ export function TextField({
           styles.box,
           {
             backgroundColor: readOnly ? theme.backgroundSubtle : theme.background,
-            borderColor: error || invalid ? theme.danger : theme.border,
+            borderColor: error || invalid ? theme.danger : active ? theme.backgroundInverse : theme.border,
           },
         ]}>
         <TextInput
