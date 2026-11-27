@@ -9,8 +9,10 @@ import {
   askForConsultation,
   cancelGiftRequest,
   getGiftRequest,
+  getReview,
   listComments,
   listGiftOptions,
+  sendReview,
   writeComment,
   type GiftOption,
   type GiftRequestDetails,
@@ -35,6 +37,8 @@ jest.mock('@/lib/api/gift-requests', () => ({
   writeComment: jest.fn(),
   askForAlternatives: jest.fn(),
   askForConsultation: jest.fn(),
+  getReview: jest.fn(),
+  sendReview: jest.fn(),
 }));
 const mockGet = getGiftRequest as jest.MockedFunction<typeof getGiftRequest>;
 const mockOptions = listGiftOptions as jest.MockedFunction<typeof listGiftOptions>;
@@ -43,6 +47,8 @@ const mockWrite = writeComment as jest.MockedFunction<typeof writeComment>;
 const mockAsk = askForAlternatives as jest.MockedFunction<typeof askForAlternatives>;
 const mockCancel = cancelGiftRequest as jest.MockedFunction<typeof cancelGiftRequest>;
 const mockConsult = askForConsultation as jest.MockedFunction<typeof askForConsultation>;
+const mockGetReview = getReview as jest.MockedFunction<typeof getReview>;
+const mockSendReview = sendReview as jest.MockedFunction<typeof sendReview>;
 
 const base: GiftRequestDetails = {
   id: 'req-1',
@@ -375,6 +381,106 @@ describe('T-02-14 the request details', () => {
       await render(<RequestDetailsScreen />);
       await screen.findByText('Birthday · Parent');
       expect(screen.queryByText('Ask for alternatives')).toBeNull();
+    });
+  });
+
+  describe('T-06-06 the review', () => {
+    const completed: GiftRequestDetails = {
+      ...base,
+      status: 'completed',
+      tier: 'classic',
+      timeline: [],
+      pickup: { address: '12 Abovyan Street', note: null },
+    };
+    const sent = { id: 'rv-1', stars: 4, text: 'She loved the tea set.', createdAt: '2026-11-27T12:00:00Z' };
+
+    it('a Completed gift request with no review → the form: stars, the text box "0/500", "Send review"', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      await render(<RequestDetailsScreen />);
+      expect(await screen.findByText('Your review')).toBeTruthy();
+      for (const n of [1, 2, 3, 4, 5]) expect(screen.getByTestId(`star ${n}`)).toBeTruthy();
+      expect(screen.getByText('What you thought (optional)')).toBeTruthy();
+      expect(screen.getByText('0/500')).toBeTruthy();
+      expect(screen.getByText('Send review')).toBeTruthy();
+      expect(screen.getByTestId('What you thought (optional) input').props.maxLength).toBe(500);
+    });
+
+    it('not Completed → no review section, and the review is not read', async () => {
+      mockGet.mockResolvedValue({ ...base, status: 'ready_for_pickup', pickup: { address: 'A', note: null } });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.queryByText('Your review')).toBeNull();
+      expect(mockGetReview).not.toHaveBeenCalled();
+    });
+
+    it('"Send review" with no star → "Choose a rating.", nothing sent; a star takes it away', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(screen.getByText('Choose a rating.')).toBeTruthy();
+      expect(mockSendReview).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByTestId('star 3'));
+      expect(screen.queryByText('Choose a rating.')).toBeNull();
+      expect(screen.getByTestId('star 3').props.accessibilityState).toMatchObject({ checked: true });
+    });
+
+    it('stars only → sent with no text; then the review, read only, waiting for approval', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      mockSendReview.mockResolvedValue({ ...sent, text: null, state: 'waiting' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      mockGetReview.mockResolvedValue({ ...sent, text: null, state: 'waiting' });
+      await fireEvent.press(screen.getByTestId('star 4'));
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(mockSendReview).toHaveBeenCalledWith('req-1', 4, null);
+      expect(await screen.findByText('Waiting for approval')).toBeTruthy();
+      expect(screen.getByText('Other customers will see it once it is approved.')).toBeTruthy();
+      expect(screen.getByLabelText('4 of 5 stars')).toBeTruthy();
+      expect(screen.queryByText('Send review')).toBeNull();
+    });
+
+    it('stars and a text → both sent', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      mockSendReview.mockResolvedValue({ ...sent, state: 'waiting' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      await fireEvent.press(screen.getByTestId('star 5'));
+      await fireEvent.changeText(screen.getByTestId('What you thought (optional) input'), '  She loved the tea set. ');
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(mockSendReview).toHaveBeenCalledWith('req-1', 5, 'She loved the tea set.');
+    });
+
+    it('Approved and Rejected → their pill, the text, no form, no reason, nothing to change', async () => {
+      for (const [state, label] of [
+        ['approved', 'Approved'],
+        ['rejected', 'Rejected'],
+      ] as const) {
+        mockGet.mockResolvedValue(completed);
+        mockGetReview.mockResolvedValue({ ...sent, state });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        expect(within(await screen.findByTestId('review state')).getByText(label)).toBeTruthy();
+        expect(screen.getByText('She loved the tea set.')).toBeTruthy();
+        expect(screen.queryByText('Other customers will see it once it is approved.')).toBeNull();
+        expect(screen.queryByText('Send review')).toBeNull();
+        expect(screen.queryByTestId('star 1')).toBeNull();
+        await unmount();
+      }
+    });
+
+    it('a refusal → "Something went wrong — try again"', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      mockSendReview.mockRejectedValue(new ApiError(409, 'REVIEW_ALREADY_EXISTS'));
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      await fireEvent.press(screen.getByTestId('star 2'));
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(await screen.findByText('Something went wrong — try again')).toBeTruthy();
     });
   });
 
