@@ -5,19 +5,21 @@ import { StandardState } from '@/components/standard-state';
 import { ThemedView } from '@/components/themed-view';
 import { useScreenData } from '@/hooks/use-screen-data';
 import { listGiftRequests } from '@/lib/api/gift-requests';
+import { listHomeReviews } from '@/lib/api/reviews';
 import { getMe } from '@/lib/api/users';
 import { firstName } from '@/lib/gift-request-format';
 
 /**
- * The reviews have no endpoint yet (T-06-04 has no Result): until then there is no approved
- * review to show, so part 4 is not shown (T-01-10: no approved review → part 4 hidden).
+ * The profile, the gift requests and the reviews (T-06-04). An empty reviews answer leaves part 4
+ * out. A failed reviews request shows the standard error for the whole screen, like the other two
+ * calls (success criterion 12) — the card leaves open whether it should hide part 4 instead.
  */
 async function loadHome(): Promise<HomeData> {
-  const [me, items] = await Promise.all([getMe(), listGiftRequests()]);
+  const [me, items, reviews] = await Promise.all([getMe(), listGiftRequests(), listHomeReviews()]);
   return {
     name: firstName(me.fullName),
     running: items.filter((item) => item.group === 'pending'),
-    reviews: [],
+    reviews,
   };
 }
 

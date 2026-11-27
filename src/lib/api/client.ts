@@ -9,10 +9,14 @@ const BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') ?? '';
 
 /**
  * EXPO_PUBLIC_API_MOCK=1 answers every call from the in-memory mock of src/lib/api/mock/server.ts
- * instead of the network — development builds only, never in a release build. It stands in for
- * the test server until that is available; the test accounts are listed in that file.
+ * instead of the network — development builds only. It stands in for the test server until that
+ * is available; the test accounts are listed in that file.
+ * A test APK for the team (a release build) gets the mock only when it is built with
+ * EXPO_PUBLIC_API_MOCK_IN_RELEASE=1 as well; a normal release build never has it.
  */
-export const USE_MOCK_API = __DEV__ && process.env.EXPO_PUBLIC_API_MOCK === '1';
+export const USE_MOCK_API =
+  process.env.EXPO_PUBLIC_API_MOCK === '1' &&
+  (__DEV__ || process.env.EXPO_PUBLIC_API_MOCK_IN_RELEASE === '1');
 
 /** The mock answers after this delay, so the loading states can be seen. */
 const MOCK_DELAY_MS = 400;

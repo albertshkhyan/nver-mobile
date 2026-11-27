@@ -15,6 +15,10 @@ Then open the project in Expo Go, an iOS simulator, or an Android emulator. `npx
 
 While the app is running in development, API calls show up in the [Reactotron](https://github.com/infinitered/reactotron) desktop app, on the timeline: method, URL, request, status, and response. Open Reactotron before starting the app. The iOS simulator connects to `localhost:9090`.
 
+## iOS release
+
+TestFlight builds are made from the command line with Expo Prebuild and fastlane (`yarn ios:doctor`, `yarn ios:release`). Setup, the Apple account steps and every command: [docs/ios-release.md](docs/ios-release.md).
+
 ## Specs
 
 Bring the cards up to date with:

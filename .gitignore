@@ -42,5 +42,22 @@ example
 /ios
 /android
 
+# iOS release (fastlane) — secrets, build output, local gems
+/fastlane/.env
+/fastlane/.env.*
+!/fastlane/.env.example
+/fastlane/report.xml
+/fastlane/Preview.html
+/fastlane/screenshots
+/fastlane/test_output
+/fastlane/README.md
+/build/
+/vendor/bundle/
+*.ipa
+*.dSYM.zip
+*.cer
+*.certSigningRequest
+AuthKey_*.p8
+
 # Nvér specs: a separate repository, kept current by .claude/specs_sync.py
 /specs/

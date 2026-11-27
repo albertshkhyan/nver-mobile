@@ -33,6 +33,13 @@ describe('the mock API (dev only)', () => {
     expect(post('/api/v1/auth/verify-email', { email: 'new@nver.test', code: MOCK_CODE }).status).toBe(200);
   });
 
+  it('answers the home reviews of T-06-04 only with a token, and with no review', () => {
+    expect(code(get('/api/v1/reviews/home'))).toBe('UNAUTHORIZED');
+    const { accessToken } = loginAnna();
+    const r = get('/api/v1/reviews/home', accessToken);
+    expect([r.status, r.body]).toEqual([200, { items: [] }]);
+  });
+
   it('registers, then verifies with the code', () => {
     expect(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }).status).toBe(201);
     expect(code(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }))).toBe('EMAIL_ALREADY_REGISTERED');
