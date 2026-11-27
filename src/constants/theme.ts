@@ -70,6 +70,16 @@ export const StatusColors = {
   canceled: '#FBE4E4',
 } as const;
 
+/**
+ * The state pills of the customer's own review (T-06-06; Figma color/warning/subtle,
+ * color/success/subtle, color/danger/subtle); their text is color/text/primary.
+ */
+export const ReviewStateColors = {
+  waiting: '#FBF3DB',
+  approved: '#DDEDEA',
+  rejected: '#FBE4E4',
+} as const;
+
 export const RadiusFull = 9999;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;

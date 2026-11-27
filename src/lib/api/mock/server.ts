@@ -143,6 +143,8 @@ const state = {
   comments: seedComments(),
   /** The requests for alternatives (T-03-06); the customer cannot read them back. */
   alternatives: [] as Record<string, unknown>[],
+  /** giftRequestId → the customer's review (T-06-03); the Completed seed request has none. */
+  reviews: new Map<string, Record<string, unknown>>(),
   /** refreshToken → e-mail; removed at logout. */
   refreshTokens: new Map<string, string>(),
   /** Accounts whose password-reset code is still good (no expiry or tries in the mock). */
@@ -156,6 +158,7 @@ export function resetMockServer() {
   state.giftOptions = seedGiftOptions();
   state.comments = seedComments();
   state.alternatives = [];
+  state.reviews.clear();
   state.refreshTokens.clear();
   state.resetCodes.clear();
 }
@@ -517,6 +520,24 @@ export function handleMockRequest(
     const r = { id: uuid(), note, createdAt: new Date().toISOString() };
     state.alternatives.push({ ...r, giftRequestId: g.id });
     return ok(r, 201);
+  }
+
+  // T-06-03 — the customer's review of a Completed gift request: one, final, starts as waiting.
+  const reviewPath = user ? /^\/api\/v1\/gift-requests\/([^/]+)\/review$/.exec(path) : null;
+  if (user && reviewPath && (method === 'GET' || method === 'POST')) {
+    const g = state.giftRequests.find((x) => x.id === reviewPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    if (method === 'GET') return ok({ review: state.reviews.get(g.id) ?? null });
+    if (g.status !== 'completed') return error(409, 'GIFT_REQUEST_NOT_COMPLETED', path);
+    if (state.reviews.has(g.id)) return error(409, 'REVIEW_ALREADY_EXISTS', path);
+    const stars = b.stars;
+    if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5)
+      return error(400, 'VALIDATION_FAILED', path, [{ field: 'stars', errors: ['a whole number from 1 to 5'] }]);
+    const text = typeof b.text === 'string' && b.text.trim() ? b.text.trim() : null;
+    if (text && text.length > 500) return error(400, 'VALIDATION_FAILED', path, [{ field: 'text', errors: ['up to 500 characters'] }]);
+    const review = { id: uuid(), stars, text, state: 'waiting', createdAt: new Date().toISOString() };
+    state.reviews.set(g.id, review);
+    return ok(review, 201);
   }
 
   // T-03-05 — the gift options of the customer's own gift request.
