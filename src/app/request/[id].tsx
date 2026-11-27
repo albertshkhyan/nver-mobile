@@ -9,6 +9,7 @@ import {
   TierSection,
   type RequestAnswersData,
 } from '@/components/gift-request/request-answers';
+import { PickupSection, StatusSection } from '@/components/gift-request/status-section';
 import { StandardState } from '@/components/standard-state';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -48,8 +49,9 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
  * gift request as the customer sent it. Header: the back arrow, which opens "My Gift Requests",
  * and "occasion · who" as the title. No bar at the bottom; nothing can be edited; no order ID.
  *
- * The sections, top to bottom (F-02 BR-20, BR-21). This task builds 3 and 4; the others are built
- * by their own tasks in the places marked below, and until then are not on the screen:
+ * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 3 and 4 (T-02-14);
+ * the others are built by their own tasks in the places marked below, and until then are not on
+ * the screen:
  *   1 the status and the timeline (T-05-07) · 2 the pickup address (T-05-07) · 5 the gift options
  *   (T-03-09, T-03-10) · "Ask for a consultation" (T-08-03) · 6 the way into the chat (T-07-06) ·
  *   3 "Your request" · 4 "Gifting tier" · 7 the review (T-06-06) · 8 the cancel button (T-05-10)
@@ -86,7 +88,13 @@ export default function RequestDetailsScreen() {
           {data ? (
             <View style={styles.sections}>
               {/* 1 · Status and timeline — T-05-07 */}
-              {/* 2 · Pickup address — T-05-07, from Ready for Pickup on */}
+              <StatusSection
+                status={data.status}
+                timeline={data.timeline ?? []}
+                refunded={data.status === 'canceled' && data.payment != null}
+              />
+              {/* 2 · Pickup address — T-05-07, from Ready for Pickup on, kept when Completed */}
+              {data.pickup ? <PickupSection address={data.pickup.address} note={data.pickup.note} /> : null}
               {/* 5 · Gift options — T-03-09, T-03-10 */}
               {/* "Ask for a consultation" — T-08-03, Signature and Prestige */}
               {/* 6 · Chat — T-07-06 */}

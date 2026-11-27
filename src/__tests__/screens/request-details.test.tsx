@@ -38,6 +38,9 @@ const base: GiftRequestDetails = {
   photos: [],
   tier: 'signature',
   createdAt: '2026-11-27T10:00:00.000Z',
+  timeline: [{ status: 'registered', reachedAt: '2026-11-20T10:24:00.000Z' }],
+  pickup: null,
+  payment: null,
 };
 
 describe('T-02-14 the request details', () => {
@@ -109,5 +112,65 @@ describe('T-02-14 the request details', () => {
     expect(await screen.findByText('Something went wrong — try again')).toBeTruthy();
     expect(screen.getByLabelText('Back')).toBeTruthy();
     expect(screen.queryByText('Your request')).toBeNull();
+  });
+
+  describe('T-05-07 the status, the timeline and the pickup address', () => {
+    it('just sent: the pill Registered, Registered current with its date, five stages ahead, no pickup', async () => {
+      mockGet.mockResolvedValue(base);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.getByTestId('status pill')).toBeTruthy();
+      expect(screen.getByTestId('stage Registered').props.accessibilityLabel).toMatch(/^Registered, \d+ November 2026, \d\d:\d\d, current$/);
+      for (const s of ['In Progress', 'Approved', 'Preparing', 'Ready for Pickup', 'Completed'])
+        expect(screen.getByTestId(`stage ${s}`).props.accessibilityLabel).toBe(`${s}, not reached yet`);
+      expect(screen.queryByText('Pickup address')).toBeNull();
+      expect(screen.queryByText('Your payment is refunded in full.')).toBeNull();
+    });
+
+    it('Ready for Pickup with a note: the pickup address with its note; no button to confirm the pickup', async () => {
+      mockGet.mockResolvedValue({
+        ...base,
+        status: 'ready_for_pickup',
+        timeline: [
+          { status: 'registered', reachedAt: '2026-11-20T10:24:00.000Z' },
+          { status: 'in_progress', reachedAt: '2026-11-21T09:15:00.000Z' },
+          { status: 'approved', reachedAt: '2026-11-23T16:40:00.000Z' },
+          { status: 'preparing', reachedAt: '2026-11-24T11:02:00.000Z' },
+          { status: 'ready_for_pickup', reachedAt: '2026-12-02T15:30:00.000Z' },
+        ],
+        pickup: { address: '12 Abovyan Street, Yerevan 0001, Armenia', note: 'Open daily 10:00–20:00.' },
+      });
+      await render(<RequestDetailsScreen />);
+      expect(await screen.findByText('Pickup address')).toBeTruthy();
+      expect(screen.getByText('12 Abovyan Street, Yerevan 0001, Armenia')).toBeTruthy();
+      expect(screen.getByText('Open daily 10:00–20:00.')).toBeTruthy();
+      expect(screen.getByTestId('stage Ready for Pickup').props.accessibilityLabel).toMatch(/, current$/);
+      expect(screen.queryByRole('button', { name: /pick/i })).toBeNull();
+    });
+
+    it('Canceled and paid: the refund line, the stages reached, then Canceled; not paid: no line', async () => {
+      const canceled: GiftRequestDetails = {
+        ...base,
+        status: 'canceled',
+        timeline: [
+          { status: 'registered', reachedAt: '2026-11-20T10:24:00.000Z' },
+          { status: 'in_progress', reachedAt: '2026-11-21T09:15:00.000Z' },
+          { status: 'canceled', reachedAt: '2026-11-23T19:30:00.000Z' },
+        ],
+        payment: { amountUsd: 1250, paidAt: '2026-11-22T10:00:00.000Z', refund: { status: 'succeeded' } },
+      };
+      mockGet.mockResolvedValue(canceled);
+      const { unmount } = await render(<RequestDetailsScreen />);
+      expect(await screen.findByText('Your payment is refunded in full.')).toBeTruthy();
+      expect(screen.getByTestId('stage Canceled')).toBeTruthy();
+      expect(screen.queryByTestId('stage Approved')).toBeNull();
+      expect(screen.queryByTestId('stage Completed')).toBeNull();
+      unmount();
+
+      mockGet.mockResolvedValue({ ...canceled, payment: null });
+      await render(<RequestDetailsScreen />);
+      await screen.findByTestId('stage Canceled');
+      expect(screen.queryByText('Your payment is refunded in full.')).toBeNull();
+    });
   });
 });

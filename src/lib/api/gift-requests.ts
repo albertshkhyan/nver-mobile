@@ -100,6 +100,12 @@ export type GiftRequestDetails = {
   photos: GiftRequestPhoto[];
   tier: GiftingTier;
   createdAt: string;
+  /** Every status reached, the oldest first, each with its moment in UTC (T-05-05). */
+  timeline: { status: GiftRequestStatus; reachedAt: string }[];
+  /** Set with the move to Ready for Pickup and kept after it; null before (T-05-05). */
+  pickup: { address: string; note: string | null } | null;
+  /** null when not paid; a cancelled paid one has its refund (T-05-06, T-04-03). */
+  payment: { amountUsd: number; paidAt: string | null; refund: unknown } | null;
 };
 
 /** One gift request of the customer; 404 GIFT_REQUEST_NOT_FOUND for another's or an unknown id. */
