@@ -168,7 +168,7 @@ function listItem(g: GiftRequest) {
 }
 
 function details(g: GiftRequest) {
-  const { customerId: _c, hasUnreadMessage: _h, ...rest } = g;
+  const { customerId: _c, hasUnreadMessage: _h, formId: _f, ...rest } = g;
   return rest;
 }
 
@@ -207,6 +207,8 @@ function validateGiftRequest(b: Record<string, unknown>): Record<string, string[
   if (!Array.isArray(links) || links.length > 3 || links.some((l) => typeof l !== 'string' || !/^https?:\/\//.test(l)))
     add('inspirationLinks', 'up to 3 web addresses');
   if (!TIERS.includes(b.tier as string)) add('tier', 'must be classic, signature or prestige');
+  if (typeof b.formId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.formId))
+    add('formId', 'must be a UUID');
   return e;
 }
 
@@ -217,6 +219,8 @@ export function handleMockRequest(
   path: string,
   body: Record<string, unknown> | undefined,
   headers: Record<string, string>,
+  /** How many photo files a multipart call carried (the mock keeps only their number). */
+  photoCount = 0,
 ): MockResponse {
   const b = body ?? {};
 
@@ -330,6 +334,10 @@ export function handleMockRequest(
     if (method === 'POST') {
       const invalid = validateGiftRequest(b);
       if (Object.keys(invalid).length) return error(400, 'VALIDATION_FAILED', path, invalid);
+      if (photoCount > 3) return error(400, 'TOO_MANY_PHOTOS', path);
+      // A form sent again gives back its first gift request (F-02 BR-27).
+      const first = mine.find((g) => g.formId === b.formId);
+      if (first) return ok(details(first), 201);
       const { timeZone: _tz, ...answers } = b;
       const created: GiftRequest = {
         occasionOther: null,
@@ -340,7 +348,7 @@ export function handleMockRequest(
         inspirationText: null,
         inspirationLinks: [],
         ...answers,
-        photos: [],
+        photos: Array.from({ length: photoCount }, () => ({ id: uuid(), contentType: 'image/jpeg', sizeBytes: 0 })),
         hasUnreadMessage: false,
         id: uuid(),
         customerId: user.id,

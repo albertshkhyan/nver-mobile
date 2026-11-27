@@ -18,6 +18,16 @@ export const USE_MOCK_API =
   process.env.EXPO_PUBLIC_API_MOCK === '1' &&
   (__DEV__ || process.env.EXPO_PUBLIC_API_MOCK_IN_RELEASE === '1');
 
+/**
+ * An image the API serves only with the customer's access token (the inspiration photos of a
+ * gift request, T-02-08), as an expo-image source. null in the mock, which keeps no files.
+ */
+export function protectedImage(path: string, cacheKey: string) {
+  const token = getSession().accessToken;
+  if (USE_MOCK_API || !BASE_URL || !token) return null;
+  return { uri: `${BASE_URL}${path}`, headers: { Authorization: `Bearer ${token}` }, cacheKey };
+}
+
 /** The mock answers after this delay, so the loading states can be seen. */
 const MOCK_DELAY_MS = 400;
 
@@ -49,9 +59,20 @@ function retryAfter(response: Response, details: unknown): number | undefined {
   return typeof fromDetails === 'number' && fromDetails > 0 ? fromDetails : undefined;
 }
 
+/** A file on the phone to upload as one part of a multipart body. */
+export type UploadFile = { uri: string; name: string; type: string };
+
+/** Sending photos can take longer than an ordinary call. */
+export const UPLOAD_TIMEOUT_MS = 120_000;
+
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH';
   body?: Record<string, unknown>;
+  /**
+   * Sends multipart/form-data instead of JSON: the body as one JSON string in `dataField`, and
+   * each file as a part named `field`, in order.
+   */
+  files?: { field: string; dataField: string; items: readonly UploadFile[] };
   /** Send the access token, refreshing it once on 401 UNAUTHORIZED. */
   auth?: boolean;
 };
@@ -67,12 +88,13 @@ function headerRecord(headers: Headers): Record<string, string> {
 
 async function send(
   path: string,
-  { method = 'POST', body, auth }: RequestOptions,
+  { method = 'POST', body, auth, files }: RequestOptions,
   accessToken?: string | null,
 ) {
   if (!USE_MOCK_API && !BASE_URL) throw new ApiError(0, 'NO_BASE_URL');
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body) headers['Content-Type'] = 'application/json';
+  // A multipart body sets its own Content-Type with the boundary.
+  if (body && !files) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
   const url = `${USE_MOCK_API ? 'mock://nver' : BASE_URL}${path}`;
@@ -82,7 +104,7 @@ async function send(
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { handleMockRequest } = require('./mock/server') as typeof import('./mock/server');
     await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
-    const answer = handleMockRequest(method, path, body, headers);
+    const answer = handleMockRequest(method, path, body, headers, files?.items.length ?? 0);
     logApiExchange({
       url,
       method,
@@ -99,19 +121,35 @@ async function send(
     }
     return answer.body;
   }
+  let payload: string | FormData | undefined;
+  if (files) {
+    const form = new FormData();
+    form.append(files.dataField, JSON.stringify(body ?? {}));
+    // Expo's fetch (expo/src/winter/fetch) does not take React Native's { uri } parts: it reads a
+    // part's bytes(), name and type. The file is read from the phone only when the call is sent.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { File } = require('expo-file-system') as typeof import('expo-file-system');
+    for (const file of files.items) {
+      const part = { name: file.name, type: file.type, bytes: () => new File(file.uri).bytes() };
+      form.append(files.field, part as unknown as Blob);
+    }
+    payload = form;
+  } else if (body) {
+    payload = JSON.stringify(body);
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), files ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
   let response: Response;
   let text: string;
   try {
     response = await fetch(url, {
       method,
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      body: payload,
       signal: controller.signal,
     });
     text = await response.text();
-  } catch {
+  } catch (cause) {
     const code = controller.signal.aborted ? 'TIMEOUT' : 'NETWORK';
     logApiExchange({
       url,
@@ -119,7 +157,8 @@ async function send(
       requestHeaders: headers,
       requestBody: body ?? null,
       status: 0,
-      responseBody: { code },
+      // What fetch said, for the [api] log line: the reason a call never reached the server.
+      responseBody: { code, message: cause instanceof Error ? cause.message : String(cause) },
       responseHeaders: {},
       duration: Date.now() - started,
     });
