@@ -1,0 +1,7 @@
+# Counts the E2E customer's gift requests on the real API before a flow sends (output.countBefore).
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../../scripts/api-check.js
+    env:
+      MODE: before

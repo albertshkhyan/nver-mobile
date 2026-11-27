@@ -1,0 +1,39 @@
+appId: host.exp.Exponent
+name: 05-home
+tags: [home, smoke, T-01-10]
+# T-01-10 — the home screen with the E2E customer's real data. The runner reads that data from the
+# API first (E2E_RUNNING_COUNT, E2E_REVIEW_COUNT) so the flow knows which state to expect.
+---
+- startRecording: 05-home
+- runFlow: shared/ensure-logged-in.yaml
+- assertVisible: "Hello, ${E2E_FIRST_NAME}"
+- assertVisible: "New gift request"
+- assertVisible: "Your gift requests"
+- runFlow:
+    when:
+      true: ${E2E_RUNNING_COUNT == 0}
+    commands:
+      - assertVisible: "You have no gift requests in progress."
+      - assertNotVisible: "See all"
+- takeScreenshot: 05-home-top
+# Part 4: the reviews, or no part 4 at all when the server has none.
+- scrollUntilVisible:
+    element: "What our customers say|Home"
+    direction: DOWN
+- runFlow:
+    when:
+      true: ${E2E_REVIEW_COUNT > 0}
+    commands:
+      - assertVisible: "What our customers say"
+      - assertVisible: "${E2E_FIRST_REVIEW_NAME}"
+      - takeScreenshot: 05-home-reviews
+      - swipe:
+          start: 80%, 75%
+          end: 10%, 75%
+      - takeScreenshot: 05-home-reviews-swiped
+- runFlow:
+    when:
+      true: ${E2E_REVIEW_COUNT == 0}
+    commands:
+      - assertNotVisible: "What our customers say"
+- stopRecording

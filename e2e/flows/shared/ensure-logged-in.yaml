@@ -1,0 +1,14 @@
+appId: host.exp.Exponent
+---
+- runFlow: open-app.yaml
+- runFlow:
+    when:
+      visible: "A gift worth giving"
+    commands:
+      - tapOn: "Skip"
+- runFlow:
+    when:
+      visible:
+        id: "Password input"
+    file: login.yaml
+- assertVisible: "Hello, .*"

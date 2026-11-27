@@ -1,0 +1,12 @@
+# Cold-starts the Nvér bundle served by the E2E Metro in Expo Go, so every flow begins from the
+# app's own first screen: home when logged in, the intro on a first start, otherwise login.
+appId: host.exp.Exponent
+---
+- stopApp
+- openLink: exp://127.0.0.1:${E2E_PORT}
+- runFlow: dismiss-expo-go.yaml
+- extendedWaitUntil:
+    visible:
+      text: "Log in|Hello, .*|A gift worth giving"
+    timeout: 90000
+- waitForAnimationToEnd

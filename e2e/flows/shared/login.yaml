@@ -1,0 +1,18 @@
+# From the login screen: logs the E2E customer in and waits for the home screen.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: "E-mail input"
+- eraseText: 80
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: "Password input"
+- eraseText: 80
+- inputText: ${E2E_PASSWORD}
+- tapOn:
+    text: "Log in"
+    below:
+      id: "Password input"
+- extendedWaitUntil:
+    visible: "Hello, .*"
+    timeout: 30000

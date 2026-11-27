@@ -1,0 +1,19 @@
+# Expo Go's own sheets (not part of Nvér): its developer-menu welcome after a reset, and the
+# developer menu it opens after that.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible:
+      text: "Log in|Hello, .*|A gift worth giving|Continue|SDK version.*"
+    timeout: 90000
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn: "Continue"
+- runFlow:
+    when:
+      visible: "SDK version.*"
+    commands:
+      - tapOn:
+          id: xmark

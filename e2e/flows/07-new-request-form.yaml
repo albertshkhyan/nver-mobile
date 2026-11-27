@@ -1,0 +1,147 @@
+appId: host.exp.Exponent
+name: 07-new-request-form
+tags: [gift-request, T-02-09, T-02-10, T-02-11, T-02-12]
+# The gift request form, steps 1 to 6 with their checks, the Summary with "Edit", and leaving it
+# (F-02 BR-8). Nothing is sent: 11-send-gift-request is the flow that sends.
+---
+- startRecording: 07-new-request-form
+- runFlow: shared/ensure-logged-in.yaml
+# Closing an empty form asks nothing.
+- tapOn: "New gift request"
+- assertVisible: "Step 1 of 6"
+- tapOn:
+    id: "form close"
+- assertNotVisible:
+    id: "discard dialog"
+- assertVisible: "Hello, ${E2E_FIRST_NAME}"
+# Step 1 — occasion and date.
+- tapOn: "New gift request"
+- tapOn: "Next"
+- assertVisible: "Choose an occasion."
+- assertVisible: "Choose a date."
+- takeScreenshot: 07-step1-errors
+- tapOn:
+    id: "chip Other"
+- tapOn: "Next"
+- assertVisible: "Enter the occasion."
+- tapOn:
+    id: "chip Birthday"
+- tapOn:
+    id: "date field"
+- assertVisible:
+    id: "date sheet"
+- tapOn: "Done"
+- takeScreenshot: 07-step1-filled
+- tapOn: "Next"
+# Step 2 — recipient.
+- assertVisible: "Step 2 of 6"
+- tapOn: "Next"
+- assertVisible: "Choose who they are to you."
+- assertVisible: "Enter an age."
+- takeScreenshot: 07-step2-errors
+- tapOn:
+    id: "chip Friend"
+- tapOn:
+    id: "Age input"
+- inputText: "130"
+- tapOn: "Recipient"
+- tapOn: "Next"
+- assertVisible: "Enter an age from 0 to 120."
+- tapOn:
+    id: "Age input"
+- eraseText: 5
+- inputText: "34"
+- tapOn:
+    id: "chip Female"
+- tapOn: "Recipient"
+- tapOn: "Next"
+# Step 3 — preferences.
+- assertVisible: "Step 3 of 6"
+- tapOn: "Next"
+- assertVisible: "Tell us what they like."
+- tapOn:
+    id: "What they like input"
+- inputText: "Jazz and good coffee"
+- assertVisible:
+    id: "What they like counter"
+    text: "20/500"
+- tapOn: "Preferences"
+- takeScreenshot: 07-step3-filled
+- tapOn: "Next"
+# Step 4 — inspiration: a link is checked before it is added.
+- assertVisible: "Step 4 of 6"
+- tapOn:
+    id: "link input"
+- inputText: "not a link"
+- tapOn:
+    id: "link add"
+- assertVisible: "Enter a web address, for example https://example.com."
+- tapOn:
+    id: "link input"
+- eraseText: 20
+- inputText: "https://example.com/watch"
+- tapOn:
+    id: "link add"
+- assertVisible:
+    id: "Links.*counter"
+    text: "1/3"
+- tapOn: "Inspiration"
+- takeScreenshot: 07-step4-link
+- tapOn: "Next"
+# Step 5 — gifting tier: required, one only.
+- assertVisible: "Step 5 of 6"
+# Each card is one accessibility element ("Classic, Up to $1,000. …"); the exact texts are
+# checked by the unit tests, the cards and their order here.
+- assertVisible:
+    id: "tier Classic"
+- assertVisible:
+    id: "tier Signature"
+- assertVisible:
+    id: "tier Prestige"
+- tapOn: "Next"
+- assertVisible: "Choose a gifting tier."
+- takeScreenshot: 07-step5-errors
+- tapOn:
+    id: "tier Signature"
+- assertNotVisible: "Choose a gifting tier."
+- takeScreenshot: 07-step5-selected
+- tapOn: "Next"
+# Step 6 — Summary: the answers, the tier, Edit, and the send button.
+- assertVisible: "Step 6 of 6"
+- assertVisible: "Birthday"
+- assertVisible: "Friend"
+- assertVisible: "34"
+- assertVisible: "Female"
+- assertVisible: "Jazz and good coffee"
+- assertVisible: "example.com/watch"
+- assertVisible: "Send gift request"
+- takeScreenshot: 07-summary-top
+- scrollUntilVisible:
+    element:
+      id: "edit Gifting tier"
+    direction: DOWN
+- assertVisible: "Signature"
+- takeScreenshot: 07-summary-tier
+- tapOn:
+    id: "edit Gifting tier"
+- assertVisible: "Step 5 of 6"
+# Back keeps the answers.
+- tapOn: "Back"
+- assertVisible: "Step 4 of 6"
+- assertVisible: "https://example.com/watch"
+- tapOn: "Back"
+- assertVisible:
+    id: "What they like counter"
+    text: "20/500"
+# Leaving with answers asks first.
+- tapOn:
+    id: "form close"
+- assertVisible: "Discard this gift request?"
+- takeScreenshot: 07-discard-dialog
+- tapOn: "Keep editing"
+- assertVisible: "Step 3 of 6"
+- tapOn:
+    id: "form close"
+- tapOn: "Discard"
+- assertVisible: "Hello, ${E2E_FIRST_NAME}"
+- stopRecording

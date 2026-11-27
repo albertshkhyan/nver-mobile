@@ -1,0 +1,52 @@
+appId: host.exp.Exponent
+name: 02-auth-login
+tags: [auth, smoke, T-00-10]
+# Login against the real API: the form's own checks, a wrong password (401 INVALID_CREDENTIALS),
+# then a real login; the login is kept when the app is started again.
+---
+- startRecording: 02-auth-login
+- runFlow: shared/ensure-logged-out.yaml
+- tapOn:
+    text: "Log in"
+    below:
+      id: "Password input"
+- assertVisible: "Enter your e-mail."
+- assertVisible: "Enter your password."
+- takeScreenshot: 02-login-empty
+- tapOn:
+    id: "E-mail input"
+- inputText: "not-an-email"
+- tapOn:
+    id: "Password input"
+- inputText: "whatever1"
+- tapOn:
+    text: "Log in"
+    below:
+      id: "Password input"
+- assertVisible: "Enter a valid e-mail address."
+- takeScreenshot: 02-login-invalid-email
+- tapOn:
+    id: "E-mail input"
+- eraseText: 40
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: "Password input"
+- eraseText: 40
+- inputText: "definitely-wrong-1"
+- tapOn:
+    text: "Log in"
+    below:
+      id: "Password input"
+- extendedWaitUntil:
+    visible: "Wrong e-mail or password."
+    timeout: 20000
+- takeScreenshot: 02-login-wrong-password
+# A fresh start for the real login: iOS does not reliably clear a password field with backspaces.
+- runFlow: shared/open-app.yaml
+- runFlow: shared/login.yaml
+- assertVisible: "Hello, ${E2E_FIRST_NAME}"
+- takeScreenshot: 02-login-home
+# Started again: still logged in.
+- runFlow: shared/open-app.yaml
+- assertVisible: "Hello, ${E2E_FIRST_NAME}"
+- stopRecording

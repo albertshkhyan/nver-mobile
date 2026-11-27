@@ -1,0 +1,18 @@
+appId: host.exp.Exponent
+name: 06-tabs
+tags: [navigation, T-01-11]
+# T-01-11 — the bar at the bottom: Home, My Gift Requests, Profile.
+---
+- startRecording: 06-tabs
+- runFlow: shared/ensure-logged-in.yaml
+- tapOn: "My Gift Requests"
+- assertVisible: "My Gift Requests"
+- takeScreenshot: 06-tab-my-gift-requests
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Personal details"
+    timeout: 15000
+- takeScreenshot: 06-tab-profile
+- tapOn: "Home"
+- assertVisible: "Hello, ${E2E_FIRST_NAME}"
+- stopRecording

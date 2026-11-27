@@ -1,0 +1,183 @@
+appId: host.exp.Exponent
+name: 12-create-all-answers
+tags: [gift-request, create, creates-data, T-02-10, T-02-12]
+# Creates a gift request with every answer, on the real test server:
+#   "Other" occasion and relation with their texts, gender, hobbies, what to avoid, the inspiration
+#   text, 3 photos from the library and 3 links (one typed without https://), the Prestige tier.
+# Checks the Summary shows all of it, and that the server stored it — the photos in one call, the
+# links with https:// in front (F-02 BR-24).
+# CREATES DATA ("E2E … please ignore"); runs only when named or with --tags create.
+# Needs the three E2E photos in the simulator's library (e2e/run.sh adds them).
+---
+- startRecording: 12-create-all-answers
+- runFlow: shared/ensure-logged-in.yaml
+- runFlow: shared/api-before.yaml
+- tapOn: "New gift request"
+# Step 1 — Other occasion
+- tapOn:
+    id: "chip Other"
+- tapOn:
+    id: "Other occasion input"
+- inputText: "Promotion E2E"
+- tapOn: "Occasion"
+- tapOn:
+    id: "date field"
+- tapOn: "Done"
+- tapOn: "Next"
+# Step 2 — Other relation, age, gender
+- tapOn:
+    id: "chip Other"
+- tapOn:
+    id: "Other recipient input"
+- inputText: "Mentor"
+- tapOn:
+    id: "Age input"
+- inputText: "58"
+- tapOn: "Recipient"
+- tapOn:
+    id: "chip Male"
+- tapOn: "Next"
+# Step 3 — all three answers
+- tapOn:
+    id: "What they like input"
+- inputText: "E2E all answers ${E2E_RUN_ID} - please ignore"
+- tapOn: "Preferences"
+- tapOn:
+    id: "Hobbies.*input"
+- inputText: "Chess"
+# The keyboard covers the next field: close it and bring the field into view, as a person would.
+- tapOn: "Preferences"
+- scrollUntilVisible:
+    element:
+      id: "What to avoid.*input"
+    direction: DOWN
+- tapOn:
+    id: "What to avoid.*input"
+- inputText: "Strong scents"
+- tapOn: "Preferences"
+- tapOn: "Next"
+# Step 4 — text, three photos, three links
+- assertVisible: "Step 4 of 6"
+- tapOn:
+    id: "What you have in mind.*input"
+- inputText: "Something like the silk scarf from last year"
+- tapOn: "Inspiration"
+# Photo 1: the newest of the three E2E photos in the library.
+- tapOn:
+    id: "add photo"
+- tapOn: "Choose from library"
+- extendedWaitUntil:
+    visible:
+      id: "PXGGridLayout-Info"
+    timeout: 15000
+- tapOn:
+    id: "PXGGridLayout-Info"
+    index: 0
+- waitForAnimationToEnd
+# Photo 2: the second of the three E2E photos in the library.
+- tapOn:
+    id: "add photo"
+- tapOn: "Choose from library"
+- extendedWaitUntil:
+    visible:
+      id: "PXGGridLayout-Info"
+    timeout: 15000
+- tapOn:
+    id: "PXGGridLayout-Info"
+    index: 1
+- waitForAnimationToEnd
+# Photo 3: the third of the three E2E photos in the library.
+- tapOn:
+    id: "add photo"
+- tapOn: "Choose from library"
+- extendedWaitUntil:
+    visible:
+      id: "PXGGridLayout-Info"
+    timeout: 15000
+- tapOn:
+    id: "PXGGridLayout-Info"
+    index: 2
+- waitForAnimationToEnd
+- assertVisible:
+    id: "Photos.*counter"
+    text: "3/3"
+- assertNotVisible:
+    id: "add photo"
+- scrollUntilVisible:
+    element:
+      id: "link input"
+    direction: DOWN
+- tapOn:
+    id: "link input"
+- inputText: "example.com/e2e-one"
+- tapOn:
+    id: "link add"
+- scrollUntilVisible:
+    element:
+      id: "link input"
+    direction: DOWN
+- tapOn:
+    id: "link input"
+- inputText: "https://example.com/e2e-two"
+- tapOn:
+    id: "link add"
+- scrollUntilVisible:
+    element:
+      id: "link input"
+    direction: DOWN
+- tapOn:
+    id: "link input"
+- inputText: "http://example.com/e2e-three"
+- tapOn:
+    id: "link add"
+- assertVisible:
+    id: "Links.*counter"
+    text: "3/3"
+- assertNotVisible:
+    id: "link input"
+- takeScreenshot: 12-inspiration-full
+- tapOn: "Next"
+# Step 5 — Prestige
+- tapOn:
+    id: "tier Prestige"
+- tapOn: "Next"
+# Summary — every answer
+- assertVisible: "Step 6 of 6"
+- assertVisible: "Promotion E2E"
+- assertVisible: "Mentor"
+- assertVisible: "58"
+- assertVisible: "Male"
+- assertVisible: "Chess"
+- assertVisible: "Strong scents"
+- takeScreenshot: 12-summary-top
+- scrollUntilVisible:
+    element: "example.com/e2e-three"
+    direction: DOWN
+- assertVisible: "Something like the silk scarf from last year"
+- assertVisible: "example.com/e2e-one"
+- assertVisible: "example.com/e2e-two"
+- assertVisible: "Photo 3"
+- takeScreenshot: 12-summary-inspiration
+- scrollUntilVisible:
+    element:
+      id: "edit Gifting tier"
+    direction: DOWN
+- assertVisible: "Prestige"
+- takeScreenshot: 12-summary-tier
+- tapOn: "Send gift request"
+- extendedWaitUntil:
+    visible: "Request details.*"
+    timeout: 60000
+- takeScreenshot: 12-sent
+# What the server stored.
+- runFlow: shared/api-after.yaml
+- assertTrue: ${output.countAfter == output.countBefore + 1}
+- assertTrue: ${output.newest.occasion == 'other' && output.newest.occasionOther == 'Promotion E2E'}
+- assertTrue: ${output.newest.recipientRelation == 'other' && output.newest.recipientRelationOther == 'Mentor'}
+- assertTrue: ${output.newest.recipientAge == 58 && output.newest.recipientGender == 'male'}
+- assertTrue: ${output.newest.hobbies == 'Chess' && output.newest.avoid == 'Strong scents'}
+- assertTrue: ${output.newest.inspirationText == 'Something like the silk scarf from last year'}
+- assertTrue: ${output.newestLinks == 'https://example.com/e2e-one https://example.com/e2e-two http://example.com/e2e-three'}
+- assertTrue: ${output.newestPhotos == 3}
+- assertTrue: ${output.newest.tier == 'prestige'}
+- stopRecording

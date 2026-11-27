@@ -1,0 +1,35 @@
+appId: host.exp.Exponent
+name: 14-leave-at-summary-sends-nothing
+tags: [gift-request, create, T-02-12]
+# Only "Send gift request" sends (F-02 BR-9): a complete form left with "×" → "Discard" at the
+# Summary creates nothing on the server, and the next form starts empty (no draft is kept).
+---
+- startRecording: 14-leave-at-summary-sends-nothing
+- runFlow: shared/ensure-logged-in.yaml
+- runFlow: shared/api-before.yaml
+- runFlow:
+    file: shared/required-steps.yaml
+    env:
+      LIKES: "E2E left at summary"
+- tapOn:
+    id: "tier Classic"
+- tapOn: "Next"
+- assertVisible: "Step 6 of 6"
+- tapOn:
+    id: "form close"
+- assertVisible: "Discard this gift request?"
+- takeScreenshot: 14-discard-question
+- tapOn: "Discard"
+- assertVisible: "Hello, ${E2E_FIRST_NAME}"
+- runFlow: shared/api-after.yaml
+- assertTrue: ${output.countAfter == output.countBefore}
+# A new form starts empty.
+- tapOn: "New gift request"
+- assertVisible: "Step 1 of 6"
+- assertVisible:
+    id: "chip Birthday"
+    selected: false
+- tapOn:
+    id: "form close"
+- assertNotVisible: "Discard this gift request?"
+- stopRecording

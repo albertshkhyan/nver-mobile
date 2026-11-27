@@ -68,7 +68,10 @@
     "ios:status:wait": "bundle exec fastlane ios status wait:true",
     "ios:testers": "bundle exec fastlane ios testers",
     "ios:release": "bundle exec fastlane ios release",
-    "ios:release:production": "NVER_ALLOW_PRODUCTION=1 bundle exec fastlane ios release channel:production"
+    "ios:release:production": "NVER_ALLOW_PRODUCTION=1 bundle exec fastlane ios release channel:production",
+    "e2e:ios": "bash e2e/run.sh",
+    "e2e:ios:smoke": "bash e2e/run.sh --tags smoke",
+    "e2e:ios:create": "bash e2e/run.sh --tags create"
   },
   "private": true,
   "jest": {

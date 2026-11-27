@@ -1,0 +1,19 @@
+appId: host.exp.Exponent
+name: 10-logout
+tags: [auth, smoke, T-01-12]
+# Log out (POST /auth/logout): the login screen opens, and stays after a restart — not the intro.
+---
+- startRecording: 10-logout
+- runFlow: shared/ensure-logged-in.yaml
+- tapOn: "Profile"
+- tapOn: "Log out"
+- extendedWaitUntil:
+    visible:
+      id: "Password input"
+    timeout: 20000
+- takeScreenshot: 10-logged-out
+- runFlow: shared/open-app.yaml
+- assertVisible:
+    id: "Password input"
+- assertNotVisible: "A gift worth giving"
+- stopRecording

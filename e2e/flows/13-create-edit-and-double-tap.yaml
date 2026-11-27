@@ -1,0 +1,73 @@
+appId: host.exp.Exponent
+name: 13-create-edit-and-double-tap
+tags: [gift-request, create, creates-data, T-02-12]
+# Changes answers from the Summary, then double-taps "Send gift request", on the real test server:
+#   - "Edit" on a group opens its step with every answer kept; after "Next" through the steps the
+#     Summary shows the new answer (occasion Birthday → Wedding, tier Classic → Signature).
+#   - A double tap sends once: one new gift request, with the changed answers.
+# CREATES DATA ("E2E … please ignore"); runs only when named or with --tags create.
+---
+- startRecording: 13-create-edit-and-double-tap
+- runFlow: shared/ensure-logged-in.yaml
+- runFlow: shared/api-before.yaml
+- runFlow:
+    file: shared/required-steps.yaml
+    env:
+      LIKES: "E2E edit and double tap ${E2E_RUN_ID} - please ignore"
+- tapOn:
+    id: "tier Classic"
+- tapOn: "Next"
+- assertVisible: "Step 6 of 6"
+- assertVisible: "Birthday"
+- takeScreenshot: 13-summary-before
+# Edit the occasion: step 1 opens with the answers kept.
+- tapOn:
+    id: "edit Occasion"
+- assertVisible: "Step 1 of 6"
+- assertVisible:
+    id: "chip Birthday"
+    selected: true
+- tapOn:
+    id: "chip Wedding"
+- tapOn: "Next"
+- assertVisible: "Step 2 of 6"
+- assertVisible:
+    id: "Age input"
+    text: "34"
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Next"
+- assertVisible: "Step 5 of 6"
+- tapOn: "Next"
+- assertVisible: "Step 6 of 6"
+- assertVisible: "Wedding"
+- assertNotVisible: "Birthday"
+# Edit the tier.
+- scrollUntilVisible:
+    element:
+      id: "edit Gifting tier"
+    direction: DOWN
+- tapOn:
+    id: "edit Gifting tier"
+- assertVisible: "Step 5 of 6"
+- tapOn:
+    id: "tier Signature"
+- tapOn: "Next"
+- scrollUntilVisible:
+    element:
+      id: "edit Gifting tier"
+    direction: DOWN
+- assertVisible: "Signature"
+- takeScreenshot: 13-summary-after
+# A double tap sends once.
+- doubleTapOn: "Send gift request"
+- extendedWaitUntil:
+    visible: "Request details.*"
+    timeout: 30000
+- runFlow: shared/api-after.yaml
+- assertTrue: ${output.countAfter == output.countBefore + 1}
+- assertTrue: ${output.newest.occasion == 'wedding'}
+- assertTrue: ${output.newest.tier == 'signature'}
+- assertTrue: ${output.newest.likes.indexOf('E2E edit and double tap') == 0}
+- takeScreenshot: 13-sent
+- stopRecording

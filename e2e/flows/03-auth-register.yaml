@@ -1,0 +1,51 @@
+appId: host.exp.Exponent
+name: 03-auth-register
+tags: [auth, T-00-09]
+# Registration against the real API without creating an account: the form's checks, and the
+# E2E customer's own e-mail, which the server refuses with 409 EMAIL_ALREADY_REGISTERED.
+# (A new account needs the e-mailed code, so a full registration is not automated.)
+---
+- startRecording: 03-auth-register
+- runFlow: shared/ensure-logged-out.yaml
+- tapOn: "Create account"
+- extendedWaitUntil:
+    visible:
+      id: "Full name input"
+    timeout: 10000
+- takeScreenshot: 03-register-screen
+- tapOn:
+    text: "Create account"
+    below:
+      id: "Password input"
+- assertVisible: "Enter your full name."
+- assertVisible: "Enter your e-mail."
+- assertVisible: "Enter a password."
+- takeScreenshot: 03-register-empty
+- tapOn:
+    id: "Full name input"
+- inputText: "E2E Check"
+- tapOn:
+    id: "E-mail input"
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: "Password input"
+- inputText: "short"
+- tapOn:
+    text: "Create account"
+    below:
+      id: "Password input"
+- assertVisible: "The password must have at least 8 characters."
+- takeScreenshot: 03-register-short-password
+- tapOn:
+    id: "Password input"
+- eraseText: 20
+- inputText: "LongEnough123"
+- tapOn:
+    text: "Create account"
+    below:
+      id: "Password input"
+- extendedWaitUntil:
+    visible: "This e-mail is already registered."
+    timeout: 20000
+- takeScreenshot: 03-register-already-registered
+- stopRecording

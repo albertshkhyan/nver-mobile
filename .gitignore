@@ -61,3 +61,7 @@ AuthKey_*.p8
 
 # Nvér specs: a separate repository, kept current by .claude/specs_sync.py
 /specs/
+
+# E2E runs (videos, screenshots, logs) — QA evidence, kept out of Git
+/e2e/artifacts/
+__pycache__/
