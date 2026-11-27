@@ -1,0 +1,59 @@
+appId: host.exp.Exponent
+name: 16-cancel-gift-request
+tags: [gift-request, create, creates-data, T-05-10]
+# T-05-10 — cancelling on the real test server: sends a new gift request (required answers,
+# "E2E … please ignore"), then on its request details: the cancel button, the question with its
+# texts and no reason, "Keep it" changes nothing, "Cancel gift request" → Canceled with its
+# timeline and no button; the server says canceled. CREATES DATA; runs only when named or with
+# --tags create.
+---
+- startRecording: 16-cancel-gift-request
+- runFlow: shared/ensure-logged-in.yaml
+- runFlow:
+    file: shared/required-steps.yaml
+    env:
+      LIKES: "E2E cancel ${E2E_RUN_ID} - please ignore"
+- tapOn:
+    id: "tier Classic"
+- tapOn: "Next"
+- tapOn: "Send gift request"
+- extendedWaitUntil:
+    visible: "Your request"
+    timeout: 30000
+# The button at the bottom, while Registered.
+- scrollUntilVisible:
+    element:
+      id: "cancel button"
+    direction: DOWN
+- takeScreenshot: 16-button
+- tapOn:
+    id: "cancel button"
+- assertVisible: "Cancel this gift request?"
+- assertVisible: "If you have paid, the payment is refunded in full."
+- takeScreenshot: 16-question
+# "Keep it": nothing changes.
+- tapOn: "Keep it"
+- assertNotVisible: "Cancel this gift request?"
+- assertVisible:
+    id: "cancel button"
+# Cancel.
+- tapOn:
+    id: "cancel button"
+- tapOn:
+    id: "cancel confirm"
+- extendedWaitUntil:
+    visible: "Canceled, .*"
+    timeout: 20000
+- assertNotVisible: "Your payment is refunded in full."
+- takeScreenshot: 16-canceled
+- scrollUntilVisible:
+    element: "Gifting tier"
+    direction: DOWN
+- assertNotVisible:
+    id: "cancel button"
+# What the server stored.
+- runFlow: shared/api-after.yaml
+- assertTrue: ${output.newest.status == 'canceled'}
+- assertTrue: ${output.newest.timeline[output.newest.timeline.length - 1].status == 'canceled'}
+- assertTrue: ${output.newest.payment == null}
+- stopRecording

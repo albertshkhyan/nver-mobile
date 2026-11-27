@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import {
   TierSection,
   type RequestAnswersData,
 } from '@/components/gift-request/request-answers';
+import { CancelSection } from '@/components/gift-request/cancel-section';
 import { GiftOptionsSection } from '@/components/gift-request/gift-options-section';
 import { PickupSection, StatusSection } from '@/components/gift-request/status-section';
 import { StandardState } from '@/components/standard-state';
@@ -22,6 +23,7 @@ import { useScreenData } from '@/hooks/use-screen-data';
 import { protectedImage } from '@/lib/api/client';
 import {
   askForAlternatives,
+  cancelGiftRequest,
   getGiftRequest,
   listComments,
   listGiftOptions,
@@ -61,8 +63,8 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
  * gift request as the customer sent it. Header: the back arrow, which opens "My Gift Requests",
  * and "occasion · who" as the title. No bar at the bottom; nothing can be edited; no order ID.
  *
- * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 5 (T-03-09), 3 and 4
- * (T-02-14);
+ * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 5 (T-03-09, T-03-10),
+ * 3 and 4 (T-02-14), 8 (T-05-10);
  * the others are built by their own tasks in the places marked below, and until then are not on
  * the screen:
  *   1 the status and the timeline (T-05-07) · 2 the pickup address (T-05-07) · 5 the gift options
@@ -84,7 +86,8 @@ export default function RequestDetailsScreen() {
     });
     return { ...details, giftOptions, comments };
   }, [id]);
-  const { data, state } = useScreenData(load);
+  const { data, state, reload } = useScreenData(load);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Comments sent on this visit, shown under the older ones without reading everything again.
   const [sentComments, setSentComments] = useState<Record<string, GiftOptionComment[]>>({});
@@ -101,6 +104,20 @@ export default function RequestDetailsScreen() {
       // their own on the card: the standard error.
       sending.fail(error);
       return false;
+    }
+  };
+
+  // "Cancel gift request" in the question (T-05-10): the screen goes back to the top and reads the
+  // gift request again, which then shows Canceled with its timeline, and the line about the refund
+  // when it was paid (T-05-07); the cancel button is gone. A refusal (409 CANCEL_NOT_ALLOWED once it
+  // reached Preparing) has no text of its own: the standard error.
+  const cancel = async () => {
+    try {
+      await sending.run(() => cancelGiftRequest(id ?? ''));
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      reload();
+    } catch (error) {
+      sending.fail(error);
     }
   };
 
@@ -124,6 +141,7 @@ export default function RequestDetailsScreen() {
   return (
     <ThemedView style={styles.screen}>
       <ScrollView
+        ref={scroll}
         // A tap on a button while the keyboard is open (the comment's send arrow, "Send" in the
         // alternatives sheet, which React Native routes through this ScrollView) acts at once
         // instead of only closing the keyboard.
@@ -173,6 +191,7 @@ export default function RequestDetailsScreen() {
               <TierSection tier={data.tier} />
               {/* 7 · Review — T-06-06, once Completed */}
               {/* 8 · Cancel — T-05-10, while cancelling is allowed */}
+              <CancelSection status={data.status} onCancel={cancel} />
             </View>
           ) : null}
         </StandardState>

@@ -6,6 +6,7 @@ import RequestDetailsScreen, { detailsData } from '@/app/request/[id]';
 import { ApiError } from '@/lib/api/client';
 import {
   askForAlternatives,
+  cancelGiftRequest,
   getGiftRequest,
   listComments,
   listGiftOptions,
@@ -26,6 +27,7 @@ jest.mock('expo-router', () => {
 });
 
 jest.mock('@/lib/api/gift-requests', () => ({
+  cancelGiftRequest: jest.fn(),
   getGiftRequest: jest.fn(),
   listGiftOptions: jest.fn(),
   listComments: jest.fn(),
@@ -37,6 +39,7 @@ const mockOptions = listGiftOptions as jest.MockedFunction<typeof listGiftOption
 const mockComments = listComments as jest.MockedFunction<typeof listComments>;
 const mockWrite = writeComment as jest.MockedFunction<typeof writeComment>;
 const mockAsk = askForAlternatives as jest.MockedFunction<typeof askForAlternatives>;
+const mockCancel = cancelGiftRequest as jest.MockedFunction<typeof cancelGiftRequest>;
 
 const base: GiftRequestDetails = {
   id: 'req-1',
@@ -368,6 +371,68 @@ describe('T-02-14 the request details', () => {
       await render(<RequestDetailsScreen />);
       await screen.findByText('Birthday · Parent');
       expect(screen.queryByText('Ask for alternatives')).toBeNull();
+    });
+  });
+
+  describe('T-05-10 cancelling', () => {
+    it('Registered, In Progress, Approved → the button; Preparing and later → none', async () => {
+      for (const status of ['registered', 'in_progress', 'approved'] as const) {
+        mockGet.mockResolvedValue({ ...base, status });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        await screen.findByText('Birthday · Parent');
+        expect(screen.getByTestId('cancel button')).toBeTruthy();
+        await unmount();
+      }
+      for (const status of ['preparing', 'ready_for_pickup', 'completed', 'canceled'] as const) {
+        mockGet.mockResolvedValue({ ...base, status, timeline: [] });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        await screen.findByText('Birthday · Parent');
+        expect(screen.queryByTestId('cancel button')).toBeNull();
+        await unmount();
+      }
+    });
+
+    it('the question: its texts, no reason; "Keep it" changes nothing', async () => {
+      mockGet.mockResolvedValue(base);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      await fireEvent.press(screen.getByTestId('cancel button'));
+      expect(screen.getByText('Cancel this gift request?')).toBeTruthy();
+      expect(screen.getByText('If you have paid, the payment is refunded in full.')).toBeTruthy();
+      expect(screen.getByText('Keep it')).toBeTruthy();
+      expect(within(screen.getByTestId('cancel dialog')).queryByRole('text', { name: /reason/i })).toBeNull();
+      await fireEvent.press(screen.getByText('Keep it'));
+      expect(screen.queryByText('Cancel this gift request?')).toBeNull();
+      expect(mockCancel).not.toHaveBeenCalled();
+      expect(screen.getByTestId('cancel button')).toBeTruthy();
+    });
+
+    it('"Cancel gift request" → cancelled on the server, read again: Canceled, the button gone', async () => {
+      mockGet.mockResolvedValue(base);
+      mockCancel.mockResolvedValue({ id: 'req-1', status: 'canceled', canceledAt: '2026-11-27T12:00:00Z', payment: null });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      mockGet.mockResolvedValue({
+        ...base,
+        status: 'canceled',
+        timeline: [...base.timeline, { status: 'canceled', reachedAt: '2026-11-27T12:00:00Z' }],
+      });
+      await fireEvent.press(screen.getByTestId('cancel button'));
+      await fireEvent.press(screen.getByTestId('cancel confirm'));
+      expect(mockCancel).toHaveBeenCalledWith('req-1');
+      expect(await screen.findByTestId('stage Canceled')).toBeTruthy();
+      expect(screen.queryByTestId('cancel button')).toBeNull();
+      expect(screen.queryByText('Your payment is refunded in full.')).toBeNull();
+    });
+
+    it('a refusal (reached Preparing meanwhile) → "Something went wrong — try again"', async () => {
+      mockGet.mockResolvedValue(base);
+      mockCancel.mockRejectedValue(new ApiError(409, 'CANCEL_NOT_ALLOWED'));
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      await fireEvent.press(screen.getByTestId('cancel button'));
+      await fireEvent.press(screen.getByTestId('cancel confirm'));
+      expect(await screen.findByText('Something went wrong — try again')).toBeTruthy();
     });
   });
 });

@@ -205,3 +205,15 @@ export function getPayment(giftRequestId: string, paymentId: string): Promise<Pa
     `/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/payments/${encodeURIComponent(paymentId)}`,
   );
 }
+
+/**
+ * POST /api/v1/gift-requests/{id}/cancel — the customer cancels their gift request while it is
+ * Registered, In Progress or Approved; no body, no reason (T-05-06 Result). 200 with the status
+ * canceled, canceledAt and the payment (refunded in full when it was paid). Refused: 409
+ * CANCEL_NOT_ALLOWED from Preparing on, 404 GIFT_REQUEST_NOT_FOUND.
+ */
+export function cancelGiftRequest(
+  giftRequestId: string,
+): Promise<{ id: string; status: 'canceled'; canceledAt: string; payment: GiftRequestDetails['payment'] }> {
+  return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/cancel`, { auth: true });
+}

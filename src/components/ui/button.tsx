@@ -4,7 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export type ButtonVariant = 'primary' | 'outlined' | 'danger';
+export type ButtonVariant = 'primary' | 'outlined' | 'danger' | 'outlined-danger';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -23,7 +23,7 @@ export function Button({ label, variant = 'primary', style, ...rest }: ButtonPro
   const theme = useTheme();
 
   const look: ViewStyle =
-    variant === 'outlined'
+    variant === 'outlined' || variant === 'outlined-danger'
       ? { backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border }
       : { backgroundColor: variant === 'danger' ? theme.danger : theme.backgroundInverse };
 
@@ -34,7 +34,7 @@ export function Button({ label, variant = 'primary', style, ...rest }: ButtonPro
       style={({ pressed }) => [styles.button, look, { opacity: pressed ? 0.85 : 1 }, style]}>
       <ThemedText
         type="body"
-        themeColor={variant === 'outlined' ? 'text' : 'textOnInverse'}
+        themeColor={variant === 'outlined' ? 'text' : variant === 'outlined-danger' ? 'danger' : 'textOnInverse'}
         style={variant === 'danger' ? styles.onDanger : undefined}>
         {label}
       </ThemedText>
