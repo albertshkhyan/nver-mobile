@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import RequestDetailsScreen, { detailsData } from '@/app/request/[id]';
 import { ApiError } from '@/lib/api/client';
-import { getGiftRequest, listGiftOptions, type GiftOption, type GiftRequestDetails } from '@/lib/api/gift-requests';
+import {
+  askForAlternatives,
+  getGiftRequest,
+  listComments,
+  listGiftOptions,
+  writeComment,
+  type GiftOption,
+  type GiftRequestDetails,
+} from '@/lib/api/gift-requests';
 
 jest.mock('expo-router', () => {
   // jest.mock factories cannot use imports.
@@ -17,9 +25,18 @@ jest.mock('expo-router', () => {
   };
 });
 
-jest.mock('@/lib/api/gift-requests', () => ({ getGiftRequest: jest.fn(), listGiftOptions: jest.fn() }));
+jest.mock('@/lib/api/gift-requests', () => ({
+  getGiftRequest: jest.fn(),
+  listGiftOptions: jest.fn(),
+  listComments: jest.fn(),
+  writeComment: jest.fn(),
+  askForAlternatives: jest.fn(),
+}));
 const mockGet = getGiftRequest as jest.MockedFunction<typeof getGiftRequest>;
 const mockOptions = listGiftOptions as jest.MockedFunction<typeof listGiftOptions>;
+const mockComments = listComments as jest.MockedFunction<typeof listComments>;
+const mockWrite = writeComment as jest.MockedFunction<typeof writeComment>;
+const mockAsk = askForAlternatives as jest.MockedFunction<typeof askForAlternatives>;
 
 const base: GiftRequestDetails = {
   id: 'req-1',
@@ -48,6 +65,7 @@ describe('T-02-14 the request details', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockOptions.mockResolvedValue([]);
+    mockComments.mockResolvedValue([]);
   });
 
   it('shows the header "occasion · who", "Your request" and "Gifting tier"; nothing to edit', async () => {
@@ -232,6 +250,121 @@ describe('T-02-14 the request details', () => {
       await screen.findByText('Birthday · Parent');
       expect(screen.getByText('Your request')).toBeTruthy();
       expect(screen.queryByText('Gift options')).toBeNull();
+    });
+  });
+
+  describe('T-03-10 comments and "Ask for alternatives"', () => {
+    const option = (id: string, title: string): GiftOption => ({
+      id,
+      title,
+      description: 'A gift.',
+      priceUsd: 1250,
+      image: { id: `${id}-img`, contentType: 'image/jpeg', sizeBytes: 1, url: `/img/${id}` },
+      selected: false,
+      createdAt: '2026-11-16T10:00:00Z',
+      updatedAt: '2026-11-16T10:00:00Z',
+    });
+    const inProgress = { ...base, status: 'in_progress' as const };
+
+    beforeEach(() => {
+      mockOptions.mockResolvedValue([option('a', 'Silk scarf'), option('b', 'Tea set')]);
+      mockComments.mockImplementation(async (_g, optionId) =>
+        optionId === 'a'
+          ? [
+              { id: 'c1', text: 'Could the scarf be in blue?', createdAt: '2026-11-22T14:40:00Z' },
+              { id: 'c2', text: 'A smaller box would be better.', createdAt: '2026-11-23T05:12:00Z' },
+            ]
+          : [],
+      );
+    });
+
+    it('shows "Comments" with each comment and its date, oldest first; none → no "Comments" part', async () => {
+      mockGet.mockResolvedValue(inProgress);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.getAllByText('Comments')).toHaveLength(1);
+      const first = screen.getByText('Could the scarf be in blue?');
+      const second = screen.getByText('A smaller box would be better.');
+      expect(first).toBeTruthy();
+      expect(second).toBeTruthy();
+      expect(within(screen.getByTestId('comments')).getAllByText(/^\d{1,2} November 2026, \d{2}:\d{2}$/)).toHaveLength(2);
+      // No edit, delete or reply.
+      expect(screen.queryByText(/Edit|Delete|Reply/)).toBeNull();
+    });
+
+    it('In Progress: "Write a comment" on each card; typing shows the counter; stops at 500', async () => {
+      mockGet.mockResolvedValue(inProgress);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      const field = screen.getByTestId('comment input Silk scarf');
+      expect(screen.getByTestId('comment input Tea set')).toBeTruthy();
+      expect(field.props.placeholder).toBe('Write a comment');
+      expect(field.props.maxLength).toBe(500);
+      await fireEvent.changeText(field, 'Could the price stay under $1,300?');
+      expect(screen.getByText('34/500')).toBeTruthy();
+    });
+
+    it('sends a comment: it shows under the older ones and the field empties; an empty one is not sent', async () => {
+      mockGet.mockResolvedValue(inProgress);
+      mockWrite.mockResolvedValue({ id: 'c3', text: 'Under $1,300?', createdAt: '2026-11-24T09:00:00Z' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      await fireEvent.press(screen.getByTestId('send comment Silk scarf'));
+      expect(mockWrite).not.toHaveBeenCalled();
+      await fireEvent.changeText(screen.getByTestId('comment input Silk scarf'), '  Under $1,300?  ');
+      await fireEvent.press(screen.getByTestId('send comment Silk scarf'));
+      expect(mockWrite).toHaveBeenCalledWith('req-1', 'a', 'Under $1,300?');
+      expect(await screen.findByText('Under $1,300?')).toBeTruthy();
+      expect(screen.getByTestId('comment input Silk scarf').props.value).toBe('');
+    });
+
+    it('a refused comment → the standard error; the comment is not added', async () => {
+      mockGet.mockResolvedValue(inProgress);
+      mockWrite.mockRejectedValue(new ApiError(409, 'GIFT_REQUEST_NOT_IN_PROGRESS'));
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      await fireEvent.changeText(screen.getByTestId('comment input Silk scarf'), 'Hello');
+      await fireEvent.press(screen.getByTestId('send comment Silk scarf'));
+      expect(await screen.findByText('Something went wrong — try again')).toBeTruthy();
+      expect(screen.queryByText('Hello')).toBeNull();
+    });
+
+    it('"Ask for alternatives": the sheet, "Send" with no note and with a note; the green line; the button stays', async () => {
+      mockGet.mockResolvedValue(inProgress);
+      mockAsk.mockResolvedValue({ id: 'r1', note: null, createdAt: '2026-11-24T09:00:00Z' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      await fireEvent.press(screen.getByText('Ask for alternatives'));
+      expect(screen.getAllByText('Ask for alternatives').length).toBe(2); // the button and the sheet title
+      expect(screen.getByText('Note (optional)')).toBeTruthy();
+      expect(screen.getByText('0/500')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Send'));
+      expect(mockAsk).toHaveBeenCalledWith('req-1', null);
+      expect(await screen.findByText('Request sent. Your concierge will update the options.')).toBeTruthy();
+      expect(screen.queryByText('Note (optional)')).toBeNull();
+
+      await fireEvent.press(screen.getByText('Ask for alternatives'));
+      await fireEvent.changeText(screen.getByTestId('Note (optional) input'), 'Something handmade');
+      await fireEvent.press(screen.getByText('Send'));
+      expect(mockAsk).toHaveBeenLastCalledWith('req-1', 'Something handmade');
+      expect(screen.getByText('Ask for alternatives')).toBeTruthy();
+    });
+
+    it('from Approved on: comments can be read; no "Write a comment" and no "Ask for alternatives"', async () => {
+      mockGet.mockResolvedValue({ ...base, status: 'approved' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.getByText('Could the scarf be in blue?')).toBeTruthy();
+      expect(screen.queryByTestId('comment input Silk scarf')).toBeNull();
+      expect(screen.queryByText('Ask for alternatives')).toBeNull();
+    });
+
+    it('no gift option → no "Ask for alternatives"', async () => {
+      mockGet.mockResolvedValue(inProgress);
+      mockOptions.mockResolvedValue([]);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.queryByText('Ask for alternatives')).toBeNull();
     });
   });
 });

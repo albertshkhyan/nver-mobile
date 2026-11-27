@@ -93,6 +93,16 @@ function seedGiftOptions(): Map<string, Record<string, unknown>[]> {
   ]);
 }
 
+/** Two comments on the first gift option of the In Progress seed request, as in Figma 178:2812. */
+function seedComments(): Map<string, Record<string, unknown>[]> {
+  return new Map([
+    ['00000000-0000-4000-8000-0000000c0021', [
+      { id: '00000000-0000-4000-8000-00000000d001', text: 'Could the scarf be in blue instead of pink?', createdAt: '2026-11-22T14:40:00.000Z' },
+      { id: '00000000-0000-4000-8000-00000000d002', text: 'A smaller box would be better, she has little space.', createdAt: '2026-11-23T05:12:00.000Z' },
+    ]],
+  ]);
+}
+
 function seedGiftRequests(): GiftRequest[] {
   const anna = '00000000-0000-4000-8000-00000000a001';
   const base = {
@@ -127,6 +137,10 @@ const state = {
   giftRequests: seedGiftRequests(),
   /** giftRequestId → its gift options (T-03-05), in the order they were created. */
   giftOptions: seedGiftOptions(),
+  /** giftOptionId → its comments, the oldest first (T-03-06). */
+  comments: seedComments(),
+  /** The requests for alternatives (T-03-06); the customer cannot read them back. */
+  alternatives: [] as Record<string, unknown>[],
   /** refreshToken → e-mail; removed at logout. */
   refreshTokens: new Map<string, string>(),
   /** Accounts whose password-reset code is still good (no expiry or tries in the mock). */
@@ -138,6 +152,8 @@ export function resetMockServer() {
   state.users = seedUsers();
   state.giftRequests = seedGiftRequests();
   state.giftOptions = seedGiftOptions();
+  state.comments = seedComments();
+  state.alternatives = [];
   state.refreshTokens.clear();
   state.resetCodes.clear();
 }
@@ -411,6 +427,37 @@ export function handleMockRequest(
       return ok(details(created), 201);
     }
   }
+  // T-03-06 — comments on a gift option, and requests for alternatives.
+  const commentsPath = user ? /^\/api\/v1\/gift-requests\/([^/]+)\/gift-options\/([^/]+)\/comments$/.exec(path) : null;
+  if (user && commentsPath) {
+    const g = state.giftRequests.find((x) => x.id === commentsPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    const opt = (state.giftOptions.get(g.id) ?? []).find((o) => o.id === commentsPath[2]);
+    if (!opt) return error(404, 'GIFT_OPTION_NOT_FOUND', path);
+    const list = state.comments.get(commentsPath[2]) ?? [];
+    if (method === 'GET') return ok({ items: list });
+    if (method === 'POST') {
+      if (g.status !== 'in_progress') return error(409, 'GIFT_REQUEST_NOT_IN_PROGRESS', path);
+      const text = typeof b.text === 'string' ? b.text.trim() : '';
+      if (text.length < 1 || text.length > 500) return error(400, 'VALIDATION_FAILED', path, [{ field: 'text', errors: ['1 to 500 characters'] }]);
+      const c = { id: uuid(), text, createdAt: new Date().toISOString() };
+      state.comments.set(commentsPath[2], [...list, c]);
+      return ok(c, 201);
+    }
+  }
+  const altPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/alternatives-requests$/.exec(path) : null;
+  if (user && altPath) {
+    const g = state.giftRequests.find((x) => x.id === altPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    if (g.status !== 'in_progress') return error(409, 'GIFT_REQUEST_NOT_IN_PROGRESS', path);
+    if ((state.giftOptions.get(g.id) ?? []).length === 0) return error(409, 'GIFT_REQUEST_HAS_NO_GIFT_OPTIONS', path);
+    const note = typeof b.note === 'string' && b.note.trim() ? b.note.trim() : null;
+    if (note && note.length > 500) return error(400, 'VALIDATION_FAILED', path, [{ field: 'note', errors: ['up to 500 characters'] }]);
+    const r = { id: uuid(), note, createdAt: new Date().toISOString() };
+    state.alternatives.push({ ...r, giftRequestId: g.id });
+    return ok(r, 201);
+  }
+
   // T-03-05 — the gift options of the customer's own gift request.
   const options = user && method === 'GET' ? /^\/api\/v1\/gift-requests\/([^/]+)\/gift-options$/.exec(path) : null;
   if (user && options) {

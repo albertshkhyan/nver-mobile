@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, type StyleProp, type ViewStyle, KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Radius, Spacing } from '@/constants/theme';
@@ -41,7 +41,8 @@ export function BottomSheet({ visible = true, onClose, onDismiss, children, styl
       onRequestClose={onClose}
       onDismiss={onDismiss}
       statusBarTranslucent>
-      <View style={styles.modal}>
+      {/* The sheet rises with the keyboard, so a field in it (the note of T-03-10) stays in view. */}
+      <KeyboardAvoidingView style={styles.modal} behavior="padding">
         <Pressable
           style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: theme.text }]}
           onPress={onClose}
@@ -60,7 +61,7 @@ export function BottomSheet({ visible = true, onClose, onDismiss, children, styl
           testID={testID}>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

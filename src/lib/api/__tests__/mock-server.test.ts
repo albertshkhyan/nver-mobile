@@ -40,6 +40,22 @@ describe('the mock API (dev only)', () => {
     expect([r.status, r.body]).toEqual([200, { items: [] }]);
   });
 
+  it('T-03-06: comments only while In Progress, 1 to 500 characters; alternatives need a gift option', () => {
+    const { accessToken } = loginAnna();
+    const inProgress = '00000000-0000-4000-8000-00000000b002';
+    const optionId = '00000000-0000-4000-8000-0000000c0021';
+    const path = `/api/v1/gift-requests/${inProgress}/gift-options/${optionId}/comments`;
+    expect((get(path, accessToken).body as { items: unknown[] }).items).toHaveLength(2);
+    expect(code(post(path, { text: '   ' }, accessToken))).toBe('VALIDATION_FAILED');
+    expect(post(path, { text: 'Blue, please' }, accessToken).status).toBe(201);
+    expect((get(path, accessToken).body as { items: { text: string }[] }).items.at(-1)?.text).toBe('Blue, please');
+    expect(post(`/api/v1/gift-requests/${inProgress}/alternatives-requests`, { note: null }, accessToken).status).toBe(201);
+    const ready = '00000000-0000-4000-8000-00000000b003';
+    expect(code(post(`/api/v1/gift-requests/${ready}/alternatives-requests`, { note: null }, accessToken))).toBe(
+      'GIFT_REQUEST_NOT_IN_PROGRESS',
+    );
+  });
+
   it('registers, then verifies with the code', () => {
     expect(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }).status).toBe(201);
     expect(code(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }))).toBe('EMAIL_ALREADY_REGISTERED');

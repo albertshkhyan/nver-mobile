@@ -7,9 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Radius, RadiusFull, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { protectedImage } from '@/lib/api/client';
-import type { GiftOption } from '@/lib/api/gift-requests';
+import type { GiftOption, GiftOptionComment } from '@/lib/api/gift-requests';
 import { EMPTY_GIFT_OPTIONS_TEXT, formatPriceUsd, type GiftOptionsView } from '@/lib/gift-options';
 
+import { AskForAlternatives } from './ask-for-alternatives';
+import { CommentField, CommentsPart } from './gift-option-comments';
 import { SectionHeading } from './request-answers';
 
 const TICK = require('@/assets/images/icons/timeline/tick.svg');
@@ -61,16 +63,21 @@ function SelectedPill() {
  * Figma component "Gift option card" (168:7269): Selectable, Selected or Read-only. The image
  * across the top, the title (semi bold) with the price on its right, the description, and on a
  * selectable card "Select this option". The image is fetched with the access token (T-03-05).
- * Room is left under the description for the comments of T-03-10.
+ * Under the description: its comments, and while In Progress the field to write one (T-03-10).
  */
 function GiftOptionCard({
   option,
   selectable,
   onSelect,
+  comments,
+  onComment,
 }: {
   option: GiftOption;
   selectable: boolean;
   onSelect: (option: GiftOption) => void;
+  comments: readonly GiftOptionComment[];
+  /** Set while comments can be written (In Progress). */
+  onComment?: (option: GiftOption, text: string) => Promise<boolean>;
 }) {
   const theme = useTheme();
   const selected = option.selected;
@@ -100,6 +107,8 @@ function GiftOptionCard({
         </View>
         <Description text={option.description} />
         {/* The comments of this gift option — T-03-10 */}
+        <CommentsPart comments={comments} />
+        {onComment ? <CommentField title={option.title} onSend={(text) => onComment(option, text)} /> : null}
         {selectable ? (
           <Button
             label="Select this option"
@@ -121,9 +130,16 @@ function GiftOptionCard({
 export function GiftOptionsSection({
   view,
   onSelect,
+  comments,
+  onComment,
+  onAskForAlternatives,
 }: {
   view: GiftOptionsView;
   onSelect: (option: GiftOption) => void;
+  /** giftOptionId → its comments, the oldest first (T-03-10). */
+  comments: Readonly<Record<string, readonly GiftOptionComment[]>>;
+  onComment: (option: GiftOption, text: string) => Promise<boolean>;
+  onAskForAlternatives: (note: string | null) => Promise<boolean>;
 }) {
   const theme = useTheme();
   if (view.kind === 'hidden') return null;
@@ -144,9 +160,13 @@ export function GiftOptionsSection({
               option={option}
               selectable={view.mode === 'selectable'}
               onSelect={onSelect}
+              comments={comments[option.id] ?? []}
+              // Comments are written, and alternatives asked for, only while In Progress, which is
+              // when the cards are selectable; from Approved on they are read only (F-03 BR-12).
+              onComment={view.mode === 'selectable' ? onComment : undefined}
             />
           ))}
-          {/* "Ask for alternatives" — T-03-10 */}
+          {view.mode === 'selectable' ? <AskForAlternatives onSend={onAskForAlternatives} /> : null}
         </View>
       )}
     </View>
