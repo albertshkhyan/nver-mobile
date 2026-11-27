@@ -124,6 +124,8 @@ export type GiftOption = {
   image: { id: string; contentType: string; sizeBytes: number; url: string };
   /** The gift option that was paid, from Approved on; false until then. */
   selected: boolean;
+  /** Raised by every change of the gift option; the checkout sends back the one it showed (T-04-02). */
+  version: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -171,4 +173,35 @@ export function askForAlternatives(
     auth: true,
     body: { note },
   });
+}
+
+/** A payment of a gift option (T-04-02 Result). */
+export type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'option_changed';
+export type Payment = {
+  id: string;
+  status: PaymentStatus;
+  giftOptionId: string;
+  /** Exactly the price of the gift option. */
+  amountUsd: number;
+  paidAt: string | null;
+};
+
+/**
+ * POST /api/v1/gift-requests/{id}/payments — pays for a gift option with the ConfirmationToken
+ * that Stripe's payment sheet made; no amount is sent, the server takes the price. 201 with the
+ * payment, and clientSecret only while the customer has to act (3-D Secure). Refused: 402
+ * PAYMENT_FAILED, 409 GIFT_OPTION_CHANGED, 409 GIFT_REQUEST_NOT_IN_PROGRESS, 503 SERVICE_UNAVAILABLE.
+ */
+export function startPayment(
+  giftRequestId: string,
+  body: { giftOptionId: string; giftOptionVersion: number; confirmationTokenId: string },
+): Promise<Payment & { clientSecret: string | null }> {
+  return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/payments`, { auth: true, body });
+}
+
+/** GET …/payments/{paymentId} — the state of a payment, read until it is not pending. */
+export function getPayment(giftRequestId: string, paymentId: string): Promise<Payment> {
+  return get<Payment>(
+    `/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/payments/${encodeURIComponent(paymentId)}`,
+  );
 }

@@ -12,6 +12,7 @@ const option = (id: string, selected = false): GiftOption => ({
   selected,
   createdAt: '2026-11-16T10:00:00Z',
   updatedAt: '2026-11-16T10:00:00Z',
+  version: 1,
 });
 
 describe('T-03-09 the gift options section', () => {

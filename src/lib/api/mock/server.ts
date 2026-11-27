@@ -69,6 +69,7 @@ function seedGiftOptions(): Map<string, Record<string, unknown>[]> {
       priceUsd,
       image: { id: `${id}-img`, contentType: 'image/jpeg', sizeBytes: 0, url: `/api/v1/gift-requests/${giftRequestId}/gift-options/${id}/images/${id}-img` },
       selected,
+      version: 1,
       createdAt: '2026-11-16T10:00:00.000Z',
       updatedAt: '2026-11-16T10:00:00.000Z',
     };
@@ -231,7 +232,7 @@ function listItem(g: GiftRequest) {
 }
 
 function details(g: GiftRequest) {
-  const { customerId: _c, hasUnreadMessage: _h, formId: _f, ...rest } = g;
+  const { customerId: _c, hasUnreadMessage: _h, formId: _f, payments: _p, ...rest } = g;
   return rest;
 }
 
@@ -427,6 +428,37 @@ export function handleMockRequest(
       return ok(details(created), 201);
     }
   }
+  // T-04-02 — paying for a gift option. The mock has no Stripe: on the In Progress seed request the
+  // first gift option is paid, the second answers 409 GIFT_OPTION_CHANGED, the third 402
+  // PAYMENT_FAILED, so every outcome of the checkout can be seen in development.
+  const payPath = user ? /^\/api\/v1\/gift-requests\/([^/]+)\/payments(?:\/([^/]+))?$/.exec(path) : null;
+  if (user && payPath) {
+    const g = state.giftRequests.find((x) => x.id === payPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    if (method === 'GET' && payPath[2]) {
+      const p = (g.payments as Record<string, unknown>[] | undefined)?.find((x) => x.id === payPath[2]);
+      return p ? ok(p) : error(404, 'PAYMENT_NOT_FOUND', path);
+    }
+    if (method === 'POST' && !payPath[2]) {
+      if (typeof b.confirmationTokenId !== 'string' || typeof b.giftOptionId !== 'string' || typeof b.giftOptionVersion !== 'number')
+        return error(400, 'VALIDATION_FAILED', path);
+      if (g.status !== 'in_progress') return error(409, 'GIFT_REQUEST_NOT_IN_PROGRESS', path);
+      const options = state.giftOptions.get(g.id) ?? [];
+      const index = options.findIndex((o) => o.id === b.giftOptionId);
+      const opt = options[index];
+      if (!opt || opt.version !== b.giftOptionVersion || index === 1) return error(409, 'GIFT_OPTION_CHANGED', path);
+      if (index === 2) return error(402, 'PAYMENT_FAILED', path);
+      const paidAt = new Date().toISOString();
+      const payment = { id: uuid(), status: 'succeeded', giftOptionId: opt.id, amountUsd: opt.priceUsd, paidAt };
+      g.payments = [...((g.payments as unknown[]) ?? []), payment];
+      g.status = 'approved';
+      g.timeline = [...((g.timeline as unknown[]) ?? []), { status: 'approved', reachedAt: paidAt }];
+      g.payment = { amountUsd: opt.priceUsd, paidAt, refund: null };
+      opt.selected = true;
+      return ok({ ...payment, clientSecret: null }, 201);
+    }
+  }
+
   // T-03-06 — comments on a gift option, and requests for alternatives.
   const commentsPath = user ? /^\/api\/v1\/gift-requests\/([^/]+)\/gift-options\/([^/]+)\/comments$/.exec(path) : null;
   if (user && commentsPath) {

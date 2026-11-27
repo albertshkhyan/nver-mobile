@@ -19,7 +19,7 @@ jest.mock('expo-router', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require('react');
   return {
-    router: { navigate: jest.fn() },
+    router: { navigate: jest.fn(), push: jest.fn() },
     useLocalSearchParams: () => ({ id: 'req-1' }),
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
   };
@@ -206,6 +206,7 @@ describe('T-02-14 the request details', () => {
       selected,
       createdAt: '2026-11-16T10:00:00Z',
       updatedAt: '2026-11-16T10:00:00Z',
+      version: 1,
     });
 
     it('none yet → the empty box with its text', async () => {
@@ -229,8 +230,9 @@ describe('T-02-14 the request details', () => {
       expect(screen.getAllByText('$1,250')).toHaveLength(2);
       expect(screen.getAllByText('Select this option')).toHaveLength(2);
       expect(screen.queryByTestId('selected pill')).toBeNull();
-      // A tap marks nothing as selected.
+      // A tap opens the checkout for that gift option (T-04-04) and marks nothing as selected.
       await fireEvent.press(screen.getByTestId('select Silk scarf'));
+      expect(router.push).toHaveBeenCalledWith({ pathname: '/checkout', params: { id: 'req-1', optionId: 'a' } });
       expect(screen.queryByTestId('selected pill')).toBeNull();
     });
 
@@ -263,6 +265,7 @@ describe('T-02-14 the request details', () => {
       selected: false,
       createdAt: '2026-11-16T10:00:00Z',
       updatedAt: '2026-11-16T10:00:00Z',
+      version: 1,
     });
     const inProgress = { ...base, status: 'in_progress' as const };
 
