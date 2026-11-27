@@ -1,13 +1,43 @@
 appId: host.exp.Exponent
 name: 06-tabs
-tags: [navigation, T-01-11]
+tags: [navigation, T-01-11, T-02-13]
 # T-01-11 — the bar at the bottom: Home, My Gift Requests, Profile.
 ---
 - startRecording: 06-tabs
 - runFlow: shared/ensure-logged-in.yaml
 - tapOn: "My Gift Requests"
-- assertVisible: "My Gift Requests"
+# T-02-13 — the list: Pending open with the customer's rows, History, and a row to its details.
+- extendedWaitUntil:
+    visible:
+      id: "tab pending"
+    timeout: 15000
+- assertVisible: "New gift request"
+- runFlow:
+    when:
+      true: ${E2E_RUNNING_COUNT > 0}
+    commands:
+      - assertVisible:
+          id: "rows pending"
+      - assertVisible: ".*Registered.*"
 - takeScreenshot: 06-tab-my-gift-requests
+- tapOn:
+    id: "tab history"
+- takeScreenshot: 06-tab-my-gift-requests-history
+- tapOn:
+    id: "tab pending"
+- runFlow:
+    when:
+      true: ${E2E_RUNNING_COUNT > 0}
+    commands:
+      - tapOn: ".*Registered.*"
+      - extendedWaitUntil:
+          visible: "Your request"
+          timeout: 20000
+      - tapOn: "Back"
+      - extendedWaitUntil:
+          visible:
+            id: "tab pending"
+          timeout: 15000
 - tapOn: "Profile"
 - extendedWaitUntil:
     visible: "Personal details"
