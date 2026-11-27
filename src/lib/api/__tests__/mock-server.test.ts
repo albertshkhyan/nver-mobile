@@ -96,6 +96,22 @@ describe('the mock API (dev only)', () => {
     expect(get(`/api/v1/gift-requests/${completed}/review`, accessToken).body).toMatchObject({ review: { stars: 4 } });
   });
 
+  it('T-07-03: the chat — read (marks read), send, closed once Completed', () => {
+    const { accessToken } = loginAnna();
+    const inProgress = '00000000-0000-4000-8000-00000000b002';
+    expect((get(`/api/v1/gift-requests/${inProgress}`, accessToken).body as { hasUnreadMessage: boolean }).hasUnreadMessage).toBe(true);
+    const chat = get(`/api/v1/gift-requests/${inProgress}/chat/messages`, accessToken).body as { canSend: boolean; items: unknown[] };
+    expect(chat.canSend).toBe(true);
+    expect((get(`/api/v1/gift-requests/${inProgress}`, accessToken).body as { hasUnreadMessage: boolean }).hasUnreadMessage).toBe(false);
+    const sent = post(`/api/v1/gift-requests/${inProgress}/chat/messages`, { text: 'Hello' }, accessToken);
+    expect(sent.status).toBe(201);
+    expect(sent.body).toMatchObject({ kind: 'text', from: 'customer', text: 'Hello' });
+    expect(code(post(`/api/v1/gift-requests/${inProgress}/chat/messages`, { text: 'x'.repeat(1001) }, accessToken))).toBe('VALIDATION_FAILED');
+    const completed = '00000000-0000-4000-8000-00000000b004';
+    expect((get(`/api/v1/gift-requests/${completed}/chat/messages`, accessToken).body as { canSend: boolean }).canSend).toBe(false);
+    expect(code(post(`/api/v1/gift-requests/${completed}/chat/messages`, { text: 'Hi' }, accessToken))).toBe('CHAT_CLOSED');
+  });
+
   it('registers, then verifies with the code', () => {
     expect(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }).status).toBe(201);
     expect(code(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }))).toBe('EMAIL_ALREADY_REGISTERED');

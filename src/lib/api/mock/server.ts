@@ -127,7 +127,7 @@ function seedGiftRequests(): GiftRequest[] {
   const pickup = { address: '12 Abovyan Street, Yerevan 0001, Armenia', note: 'Open daily 10:00–20:00. Ask for your gift at the reception.' };
   return [
     { ...base, id: '00000000-0000-4000-8000-00000000b001', status: 'registered', occasion: 'anniversary', occasionDate: daysFromToday(80), recipientRelation: 'partner', recipientAge: 34, likes: 'Jazz and old cameras', tier: 'signature', createdAt: '2026-11-20T10:00:00.000Z', timeline: tl('2026-11-20T10:00:00.000Z', 'registered') },
-    { ...base, id: '00000000-0000-4000-8000-00000000b002', status: 'in_progress', occasion: 'birthday', occasionDate: daysFromToday(40), recipientRelation: 'parent', recipientAge: 58, recipientGender: 'female', likes: 'Gardening', tier: 'classic', createdAt: '2026-11-15T10:00:00.000Z', timeline: tl('2026-11-15T10:00:00.000Z', 'registered', 'in_progress') },
+    { ...base, id: '00000000-0000-4000-8000-00000000b002', status: 'in_progress', occasion: 'birthday', occasionDate: daysFromToday(40), recipientRelation: 'parent', recipientAge: 58, recipientGender: 'female', likes: 'Gardening', tier: 'classic', hasUnreadMessage: true, createdAt: '2026-11-15T10:00:00.000Z', timeline: tl('2026-11-15T10:00:00.000Z', 'registered', 'in_progress') },
     { ...base, id: '00000000-0000-4000-8000-00000000b003', status: 'ready_for_pickup', occasion: 'other', occasionOther: 'Promotion', occasionDate: daysFromToday(10), recipientRelation: 'colleague', recipientAge: 41, likes: 'Coffee', tier: 'prestige', createdAt: '2026-11-01T10:00:00.000Z', timeline: tl('2026-11-01T10:00:00.000Z', 'registered', 'in_progress', 'approved', 'preparing', 'ready_for_pickup'), pickup, payment: { amountUsd: 4200, paidAt: '2026-11-03T10:00:00.000Z', refund: null } },
     { ...base, id: '00000000-0000-4000-8000-00000000b004', status: 'completed', occasion: 'wedding', occasionDate: '2026-10-12', recipientRelation: 'friend', recipientAge: 30, likes: 'Travel', tier: 'signature', createdAt: '2026-09-20T10:00:00.000Z', timeline: tl('2026-09-20T10:00:00.000Z', 'registered', 'in_progress', 'approved', 'preparing', 'ready_for_pickup', 'completed'), pickup: { ...pickup, note: null }, payment: { amountUsd: 1800, paidAt: '2026-09-22T10:00:00.000Z', refund: null } },
     { ...base, id: '00000000-0000-4000-8000-00000000b005', status: 'canceled', occasion: 'graduation', occasionDate: '2026-12-20', recipientRelation: 'child', recipientAge: 22, likes: 'Books', tier: 'classic', createdAt: '2026-11-10T10:00:00.000Z', timeline: tl('2026-11-10T10:00:00.000Z', 'registered', 'in_progress', 'approved', 'canceled'), payment: { amountUsd: 650, paidAt: '2026-11-12T10:00:00.000Z', refund: { status: 'succeeded', refundedAt: '2026-11-13T10:00:00.000Z' } } },
@@ -143,6 +143,8 @@ const state = {
   comments: seedComments(),
   /** The requests for alternatives (T-03-06); the customer cannot read them back. */
   alternatives: [] as Record<string, unknown>[],
+  /** giftRequestId → its chat messages, the oldest first (T-07-03). */
+  chats: seedChats(),
   /** giftRequestId → the customer's review (T-06-03); the Completed seed request has none. */
   reviews: new Map<string, Record<string, unknown>>(),
   /** refreshToken → e-mail; removed at logout. */
@@ -159,6 +161,7 @@ export function resetMockServer() {
   state.comments = seedComments();
   state.alternatives = [];
   state.reviews.clear();
+  state.chats = seedChats();
   state.refreshTokens.clear();
   state.resetCodes.clear();
 }
@@ -236,7 +239,7 @@ function listItem(g: GiftRequest) {
 }
 
 function details(g: GiftRequest) {
-  const { customerId: _c, hasUnreadMessage: _h, formId: _f, payments: _p, ...rest } = g;
+  const { customerId: _c, formId: _f, payments: _p, ...rest } = g;
   return rest;
 }
 
@@ -278,6 +281,32 @@ function validateGiftRequest(b: Record<string, unknown>): Record<string, string[
   if (typeof b.formId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.formId))
     add('formId', 'must be a UUID');
   return e;
+}
+
+/**
+ * The seed chats (T-07-03): the Registered Signature request has a conversation over two days with
+ * a shared gift option, the Completed one a closed chat, the others none. The In Progress request
+ * has an unread message from the concierge, so the dot shows on its way in.
+ */
+function seedChats(): Map<string, Record<string, unknown>[]> {
+  const msg = (from: string, sentAt: string, extra: Record<string, unknown>) => ({
+    id: uuid(), kind: 'text', from, text: null, photo: null, giftOption: null, sentAt, ...extra,
+  });
+  return new Map([
+    ['00000000-0000-4000-8000-00000000b001', [
+      msg('concierge', '2026-11-23T10:02:00.000Z', { text: 'Hello Anna, I am preparing the gift options for your partner. Do they prefer warm or cool colours?' }),
+      msg('customer', '2026-11-23T10:15:00.000Z', { text: 'Warm colours, they love jazz and old cameras.' }),
+      msg('concierge', '2026-11-24T09:30:00.000Z', { kind: 'gift_option', giftOption: null }),
+      msg('concierge', '2026-11-24T09:31:00.000Z', { text: 'The option I shared was replaced with a better one.' }),
+    ]],
+    ['00000000-0000-4000-8000-00000000b002', [
+      msg('concierge', '2026-11-26T12:00:00.000Z', { text: 'Your gift options are ready on the request details.' }),
+    ]],
+    ['00000000-0000-4000-8000-00000000b004', [
+      msg('concierge', '2026-10-13T12:15:00.000Z', { text: 'Thank you for collecting your gift. We hope they love it.' }),
+      msg('customer', '2026-10-13T12:40:00.000Z', { text: 'They did, thank you for everything!' }),
+    ]],
+  ]);
 }
 
 // ---- routes --------------------------------------------------------------------------------
@@ -434,7 +463,7 @@ export function handleMockRequest(
     }
   }
   // T-08-02 — the customer asks for a consultation, once per Signature or Prestige gift request
-  // while Registered or In Progress. The mock has no chat: the line in the chat is not kept.
+  // while Registered or In Progress; the line "Consultation requested" goes into the chat.
   const consultPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/consultation$/.exec(path) : null;
   if (user && consultPath) {
     const g = state.giftRequests.find((x) => x.id === consultPath[1] && x.customerId === user.id);
@@ -444,7 +473,9 @@ export function handleMockRequest(
     if (!['registered', 'in_progress'].includes(g.status as string)) return error(409, 'CONSULTATION_NOT_IN_STATUS', path);
     const requestedAt = new Date().toISOString();
     g.consultationRequestedAt = requestedAt;
-    return ok({ requestedAt, chatMessageId: uuid() }, 201);
+    const line = { id: uuid(), kind: 'consultation_requested', from: 'customer', text: null, photo: null, giftOption: null, sentAt: requestedAt };
+    state.chats.set(g.id, [...(state.chats.get(g.id) ?? []), line]);
+    return ok({ requestedAt, chatMessageId: line.id }, 201);
   }
   // T-05-06 — the customer cancels their gift request while Registered, In Progress or Approved.
   const cancelPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/cancel$/.exec(path) : null;
@@ -520,6 +551,41 @@ export function handleMockRequest(
     const r = { id: uuid(), note, createdAt: new Date().toISOString() };
     state.alternatives.push({ ...r, giftRequestId: g.id });
     return ok(r, 201);
+  }
+
+  // T-07-03, T-07-04 — the chat of the customer's gift request; opening it marks it read. The
+  // mock has no real time.
+  const chatPath = user ? /^\/api\/v1\/gift-requests\/([^/]+)\/chat\/(messages|read)$/.exec(path) : null;
+  if (user && chatPath) {
+    const g = state.giftRequests.find((x) => x.id === chatPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    const items = state.chats.get(g.id) ?? [];
+    const canSend = !['completed', 'canceled'].includes(g.status as string);
+    if (chatPath[2] === 'read' && method === 'POST') {
+      g.hasUnreadMessage = false;
+      return ok(undefined, 204);
+    }
+    if (method === 'GET') {
+      g.hasUnreadMessage = false;
+      return ok({ canSend, items });
+    }
+    if (method === 'POST') {
+      if (!canSend) return error(409, 'CHAT_CLOSED', path);
+      const text = typeof b.text === 'string' ? b.text.trim() : '';
+      if (photoCount === 0 && !text) return error(400, 'VALIDATION_FAILED', path, [{ field: 'message', errors: ['a text or one photo'] }]);
+      if (text.length > 1000) return error(400, 'VALIDATION_FAILED', path, [{ field: 'text', errors: ['up to 1,000 characters'] }]);
+      const message = {
+        id: uuid(),
+        kind: photoCount ? 'photo' : 'text',
+        from: 'customer',
+        text: photoCount ? null : text,
+        photo: photoCount ? { contentType: 'image/jpeg', sizeBytes: 0, url: `${path}/x/photo` } : null,
+        giftOption: null,
+        sentAt: new Date().toISOString(),
+      };
+      state.chats.set(g.id, [...items, message]);
+      return ok(message, 201);
+    }
   }
 
   // T-06-03 — the customer's review of a Completed gift request: one, final, starts as waiting.
