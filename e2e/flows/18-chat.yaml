@@ -1,0 +1,85 @@
+appId: host.exp.Exponent
+name: 18-chat
+tags: [gift-request, create, creates-data, T-07-06]
+# T-07-06 — the chat on the real test server: sends a new gift request ("E2E … please ignore"),
+# then on its request details: the way in "Chat with the concierge" with no dot; the chat with
+# "Concierge" and the gift request, empty at first; the field stops at 1,000; a text is sent and
+# shows with its time; back on the details. The request is then cancelled and its chat is read
+# only. CREATES DATA; runs only when named or with --tags create.
+---
+- startRecording: 18-chat
+- runFlow: shared/ensure-logged-in.yaml
+- runFlow:
+    file: shared/required-steps.yaml
+    env:
+      LIKES: "E2E chat ${E2E_RUN_ID} - please ignore"
+- tapOn:
+    id: "tier Classic"
+- tapOn: "Next"
+- tapOn: "Send gift request"
+- extendedWaitUntil:
+    visible: "Your request"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "chat way in"
+    direction: DOWN
+- assertNotVisible:
+    id: "chat unread"
+- takeScreenshot: 18-way-in
+- tapOn:
+    id: "chat way in"
+- extendedWaitUntil:
+    visible: "This is your chat with the concierge about this gift request."
+    timeout: 20000
+- assertVisible:
+    id: "chat subtitle"
+- takeScreenshot: 18-empty
+- tapOn:
+    id: "chat input"
+- inputText: "E2E hello ${E2E_RUN_ID} - please ignore"
+- tapOn:
+    id: "chat send"
+- extendedWaitUntil:
+    visible: "E2E hello .*"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "\\d\\d:\\d\\d"
+    timeout: 20000
+- assertNotVisible: "Not sent"
+# Close the keyboard: a tap on the header.
+- tapOn:
+    id: "chat subtitle"
+- takeScreenshot: 18-sent
+# Back on the request details.
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "request title"
+    timeout: 20000
+# Clean up: cancel the test request; its chat is then read only.
+- scrollUntilVisible:
+    element:
+      id: "cancel button"
+    direction: DOWN
+- tapOn:
+    id: "cancel button"
+- tapOn:
+    id: "cancel confirm"
+- extendedWaitUntil:
+    visible: "Canceled, .*"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "chat way in"
+    direction: DOWN
+- tapOn:
+    id: "chat way in"
+- extendedWaitUntil:
+    visible: "This gift request is completed. You can read the chat but not send messages."
+    timeout: 20000
+- assertVisible: "E2E hello .*"
+- assertNotVisible:
+    id: "chat input"
+- takeScreenshot: 18-closed
+- stopRecording

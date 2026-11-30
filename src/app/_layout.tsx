@@ -66,6 +66,7 @@ export default function RootLayout() {
           {/* No swipe back out of the form: leaving goes through "×" and its question (T-02-09). */}
           <Stack.Screen name="new-request" options={{ gestureEnabled: false }} />
           <Stack.Screen name="request/[id]" />
+          <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="change-password" />
           {/* The checkout (T-04-04): over the request details, left only with "×" or its buttons. */}
           <Stack.Screen name="checkout" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />

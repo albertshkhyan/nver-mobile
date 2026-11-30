@@ -24,3 +24,4 @@ executionOrder:
     - 15-request-details
     - 16-cancel-gift-request
     - 17-ask-for-consultation
+    - 18-chat

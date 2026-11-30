@@ -72,6 +72,7 @@ const base: GiftRequestDetails = {
   pickup: null,
   payment: null,
   consultationRequestedAt: null,
+  hasUnreadMessage: false,
 };
 
 describe('T-02-14 the request details', () => {
@@ -381,6 +382,21 @@ describe('T-02-14 the request details', () => {
       await render(<RequestDetailsScreen />);
       await screen.findByText('Birthday · Parent');
       expect(screen.queryByText('Ask for alternatives')).toBeNull();
+    });
+  });
+
+  describe('T-07-06 the way into the chat', () => {
+    it('every gift request has the row; the dot only with an unread message; a tap opens its chat', async () => {
+      mockGet.mockResolvedValue(base);
+      const { unmount } = await render(<RequestDetailsScreen />);
+      expect(await screen.findByText('Chat with the concierge')).toBeTruthy();
+      expect(screen.queryByTestId('chat unread')).toBeNull();
+      await fireEvent.press(screen.getByTestId('chat way in'));
+      expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: 'req-1' } });
+      await unmount();
+      mockGet.mockResolvedValue({ ...base, hasUnreadMessage: true });
+      await render(<RequestDetailsScreen />);
+      expect(await screen.findByTestId('chat unread')).toBeTruthy();
     });
   });
 

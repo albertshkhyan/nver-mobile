@@ -28,6 +28,14 @@ export function protectedImage(path: string, cacheKey: string) {
   return { uri: `${BASE_URL}${path}`, headers: { Authorization: `Bearer ${token}` }, cacheKey };
 }
 
+/**
+ * Where the real-time chat connects (Socket.IO, T-07-04): the API's base URL, or null in the mock
+ * and without a base URL — then the chat is read on opening only.
+ */
+export function realtimeBaseUrl(): string | null {
+  return USE_MOCK_API || !BASE_URL ? null : BASE_URL;
+}
+
 /** The mock answers after this delay, so the loading states can be seen. */
 const MOCK_DELAY_MS = 400;
 
@@ -201,7 +209,7 @@ let refreshing: Promise<string> | null = null;
  * POST /api/v1/auth/refresh with the stored refreshToken (T-00-07). Calls that hit 401 at the
  * same time share one refresh. On 401 SESSION_INVALID the login ends and the login screen opens.
  */
-function refreshAccessToken(): Promise<string> {
+export function refreshAccessToken(): Promise<string> {
   refreshing ??= (async () => {
     const { refreshToken } = getSession();
     if (!refreshToken) throw new ApiError(401, 'SESSION_INVALID');

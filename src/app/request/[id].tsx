@@ -10,6 +10,7 @@ import {
   type RequestAnswersData,
 } from '@/components/gift-request/request-answers';
 import { CancelSection } from '@/components/gift-request/cancel-section';
+import { ChatWayIn } from '@/components/gift-request/chat-way-in';
 import { ConsultationSection } from '@/components/gift-request/consultation-section';
 import { GiftOptionsSection } from '@/components/gift-request/gift-options-section';
 import { ReviewSection } from '@/components/gift-request/review-section';
@@ -69,7 +70,7 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
  * and "occasion · who" as the title. No bar at the bottom; nothing can be edited; no order ID.
  *
  * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 5 (T-03-09, T-03-10),
- * "Ask for a consultation" (T-08-03), 3 and 4 (T-02-14), 7 (T-06-06), 8 (T-05-10);
+ * "Ask for a consultation" (T-08-03), 6 (T-07-06), 3 and 4 (T-02-14), 7 (T-06-06), 8 (T-05-10);
  * the others are built by their own tasks in the places marked below, and until then are not on
  * the screen:
  *   1 the status and the timeline (T-05-07) · 2 the pickup address (T-05-07) · 5 the gift options
@@ -223,7 +224,11 @@ export default function RequestDetailsScreen() {
                 requestedAt={data.consultationRequestedAt}
                 onAsk={askConsultation}
               />
-              {/* 6 · Chat — T-07-06 */}
+              {/* 6 · Chat — T-07-06: the way in; the dot goes once the chat was opened (read on focus). */}
+              <ChatWayIn
+                unread={data.hasUnreadMessage}
+                onPress={() => router.push({ pathname: '/chat/[id]', params: { id: id ?? '' } })}
+              />
               <View style={styles.section} testID="section your request">
                 <SectionHeading title="Your request" />
                 <RequestAnswers data={detailsData(data)} />

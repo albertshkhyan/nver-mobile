@@ -106,6 +106,8 @@ export type GiftRequestDetails = {
   pickup: { address: string; note: string | null } | null;
   /** null when not paid; a cancelled paid one has its refund (T-05-06, T-04-03). */
   payment: { amountUsd: number; paidAt: string | null; refund: unknown } | null;
+  /** A message from the concierge the customer has not read since last opening the chat (T-07-04). */
+  hasUnreadMessage: boolean;
   /** When the customer asked for a consultation; null until then (T-08-02). */
   consultationRequestedAt: string | null;
 };
