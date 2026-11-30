@@ -6,10 +6,13 @@ import RequestDetailsScreen, { detailsData } from '@/app/request/[id]';
 import { ApiError } from '@/lib/api/client';
 import {
   askForAlternatives,
+  askForConsultation,
   cancelGiftRequest,
   getGiftRequest,
+  getReview,
   listComments,
   listGiftOptions,
+  sendReview,
   writeComment,
   type GiftOption,
   type GiftRequestDetails,
@@ -33,6 +36,9 @@ jest.mock('@/lib/api/gift-requests', () => ({
   listComments: jest.fn(),
   writeComment: jest.fn(),
   askForAlternatives: jest.fn(),
+  askForConsultation: jest.fn(),
+  getReview: jest.fn(),
+  sendReview: jest.fn(),
 }));
 const mockGet = getGiftRequest as jest.MockedFunction<typeof getGiftRequest>;
 const mockOptions = listGiftOptions as jest.MockedFunction<typeof listGiftOptions>;
@@ -40,6 +46,9 @@ const mockComments = listComments as jest.MockedFunction<typeof listComments>;
 const mockWrite = writeComment as jest.MockedFunction<typeof writeComment>;
 const mockAsk = askForAlternatives as jest.MockedFunction<typeof askForAlternatives>;
 const mockCancel = cancelGiftRequest as jest.MockedFunction<typeof cancelGiftRequest>;
+const mockConsult = askForConsultation as jest.MockedFunction<typeof askForConsultation>;
+const mockGetReview = getReview as jest.MockedFunction<typeof getReview>;
+const mockSendReview = sendReview as jest.MockedFunction<typeof sendReview>;
 
 const base: GiftRequestDetails = {
   id: 'req-1',
@@ -62,6 +71,7 @@ const base: GiftRequestDetails = {
   timeline: [{ status: 'registered', reachedAt: '2026-11-20T10:24:00.000Z' }],
   pickup: null,
   payment: null,
+  consultationRequestedAt: null,
 };
 
 describe('T-02-14 the request details', () => {
@@ -371,6 +381,167 @@ describe('T-02-14 the request details', () => {
       await render(<RequestDetailsScreen />);
       await screen.findByText('Birthday · Parent');
       expect(screen.queryByText('Ask for alternatives')).toBeNull();
+    });
+  });
+
+  describe('T-06-06 the review', () => {
+    const completed: GiftRequestDetails = {
+      ...base,
+      status: 'completed',
+      tier: 'classic',
+      timeline: [],
+      pickup: { address: '12 Abovyan Street', note: null },
+    };
+    const sent = { id: 'rv-1', stars: 4, text: 'She loved the tea set.', createdAt: '2026-11-27T12:00:00Z' };
+
+    it('a Completed gift request with no review → the form: stars, the text box "0/500", "Send review"', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      await render(<RequestDetailsScreen />);
+      expect(await screen.findByText('Your review')).toBeTruthy();
+      for (const n of [1, 2, 3, 4, 5]) expect(screen.getByTestId(`star ${n}`)).toBeTruthy();
+      expect(screen.getByText('What you thought (optional)')).toBeTruthy();
+      expect(screen.getByText('0/500')).toBeTruthy();
+      expect(screen.getByText('Send review')).toBeTruthy();
+      expect(screen.getByTestId('What you thought (optional) input').props.maxLength).toBe(500);
+    });
+
+    it('not Completed → no review section, and the review is not read', async () => {
+      mockGet.mockResolvedValue({ ...base, status: 'ready_for_pickup', pickup: { address: 'A', note: null } });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      expect(screen.queryByText('Your review')).toBeNull();
+      expect(mockGetReview).not.toHaveBeenCalled();
+    });
+
+    it('"Send review" with no star → "Choose a rating.", nothing sent; a star takes it away', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(screen.getByText('Choose a rating.')).toBeTruthy();
+      expect(mockSendReview).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByTestId('star 3'));
+      expect(screen.queryByText('Choose a rating.')).toBeNull();
+      expect(screen.getByTestId('star 3').props.accessibilityState).toMatchObject({ checked: true });
+    });
+
+    it('stars only → sent with no text; then the review, read only, waiting for approval', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      mockSendReview.mockResolvedValue({ ...sent, text: null, state: 'waiting' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      mockGetReview.mockResolvedValue({ ...sent, text: null, state: 'waiting' });
+      await fireEvent.press(screen.getByTestId('star 4'));
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(mockSendReview).toHaveBeenCalledWith('req-1', 4, null);
+      expect(await screen.findByText('Waiting for approval')).toBeTruthy();
+      expect(screen.getByText('Other customers will see it once it is approved.')).toBeTruthy();
+      expect(screen.getByLabelText('4 of 5 stars')).toBeTruthy();
+      expect(screen.queryByText('Send review')).toBeNull();
+    });
+
+    it('stars and a text → both sent', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      mockSendReview.mockResolvedValue({ ...sent, state: 'waiting' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      await fireEvent.press(screen.getByTestId('star 5'));
+      await fireEvent.changeText(screen.getByTestId('What you thought (optional) input'), '  She loved the tea set. ');
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(mockSendReview).toHaveBeenCalledWith('req-1', 5, 'She loved the tea set.');
+    });
+
+    it('Approved and Rejected → their pill, the text, no form, no reason, nothing to change', async () => {
+      for (const [state, label] of [
+        ['approved', 'Approved'],
+        ['rejected', 'Rejected'],
+      ] as const) {
+        mockGet.mockResolvedValue(completed);
+        mockGetReview.mockResolvedValue({ ...sent, state });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        expect(within(await screen.findByTestId('review state')).getByText(label)).toBeTruthy();
+        expect(screen.getByText('She loved the tea set.')).toBeTruthy();
+        expect(screen.queryByText('Other customers will see it once it is approved.')).toBeNull();
+        expect(screen.queryByText('Send review')).toBeNull();
+        expect(screen.queryByTestId('star 1')).toBeNull();
+        await unmount();
+      }
+    });
+
+    it('a refusal → "Something went wrong — try again"', async () => {
+      mockGet.mockResolvedValue(completed);
+      mockGetReview.mockResolvedValue(null);
+      mockSendReview.mockRejectedValue(new ApiError(409, 'REVIEW_ALREADY_EXISTS'));
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Your review');
+      await fireEvent.press(screen.getByTestId('star 2'));
+      await fireEvent.press(screen.getByTestId('send review'));
+      expect(await screen.findByText('Something went wrong — try again')).toBeTruthy();
+    });
+  });
+
+  describe('T-08-03 asking for a consultation', () => {
+    it('Signature and Prestige while Registered or In Progress → the button; Classic or Approved and later → none', async () => {
+      for (const [tier, status] of [
+        ['signature', 'registered'],
+        ['signature', 'in_progress'],
+        ['prestige', 'registered'],
+        ['prestige', 'in_progress'],
+      ] as const) {
+        mockGet.mockResolvedValue({ ...base, tier, status });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        await screen.findByText('Birthday · Parent');
+        expect(screen.getByText('Ask for a consultation')).toBeTruthy();
+        await unmount();
+      }
+      for (const [tier, status] of [
+        ['classic', 'registered'],
+        ['classic', 'in_progress'],
+        ['signature', 'approved'],
+        ['prestige', 'preparing'],
+        ['signature', 'completed'],
+        ['prestige', 'canceled'],
+      ] as const) {
+        mockGet.mockResolvedValue({ ...base, tier, status, timeline: [] });
+        const { unmount } = await render(<RequestDetailsScreen />);
+        await screen.findByText('Birthday · Parent');
+        expect(screen.queryByText('Ask for a consultation')).toBeNull();
+        expect(screen.queryByText('Consultation requested')).toBeNull();
+        await unmount();
+      }
+    });
+
+    it('pressing → sent at once with no question; then "Consultation requested" in its place', async () => {
+      mockGet.mockResolvedValue(base);
+      mockConsult.mockResolvedValue({ requestedAt: '2026-11-27T12:00:00Z', chatMessageId: 'm-1' });
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      mockGet.mockResolvedValue({ ...base, consultationRequestedAt: '2026-11-27T12:00:00Z' });
+      await fireEvent.press(screen.getByTestId('consultation button'));
+      expect(mockConsult).toHaveBeenCalledWith('req-1');
+      expect(await screen.findByText('Consultation requested')).toBeTruthy();
+      expect(screen.getByText('Your concierge will arrange it in the chat.')).toBeTruthy();
+      expect(screen.queryByTestId('consultation button')).toBeNull();
+    });
+
+    it('opened again after asking → the box, no button', async () => {
+      mockGet.mockResolvedValue({ ...base, tier: 'prestige', status: 'in_progress', consultationRequestedAt: '2026-11-26T09:00:00Z' });
+      await render(<RequestDetailsScreen />);
+      expect(await screen.findByText('Consultation requested')).toBeTruthy();
+      expect(screen.queryByText('Ask for a consultation')).toBeNull();
+    });
+
+    it('a refusal → "Something went wrong — try again"', async () => {
+      mockGet.mockResolvedValue(base);
+      mockConsult.mockRejectedValue(new ApiError(409, 'CONSULTATION_ALREADY_REQUESTED'));
+      await render(<RequestDetailsScreen />);
+      await screen.findByText('Birthday · Parent');
+      await fireEvent.press(screen.getByTestId('consultation button'));
+      expect(await screen.findByText('Something went wrong — try again')).toBeTruthy();
     });
   });
 

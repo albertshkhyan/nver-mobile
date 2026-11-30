@@ -106,6 +106,8 @@ export type GiftRequestDetails = {
   pickup: { address: string; note: string | null } | null;
   /** null when not paid; a cancelled paid one has its refund (T-05-06, T-04-03). */
   payment: { amountUsd: number; paidAt: string | null; refund: unknown } | null;
+  /** When the customer asked for a consultation; null until then (T-08-02). */
+  consultationRequestedAt: string | null;
 };
 
 /** One gift request of the customer; 404 GIFT_REQUEST_NOT_FOUND for another's or an unknown id. */
@@ -216,4 +218,44 @@ export function cancelGiftRequest(
   giftRequestId: string,
 ): Promise<{ id: string; status: 'canceled'; canceledAt: string; payment: GiftRequestDetails['payment'] }> {
   return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/cancel`, { auth: true });
+}
+
+/**
+ * POST /api/v1/gift-requests/{giftRequestId}/consultation — the Backend Result of T-08-02. No body.
+ * Refusals: 409 CONSULTATION_ALREADY_REQUESTED, CONSULTATION_NOT_IN_TIER (Classic),
+ * CONSULTATION_NOT_IN_STATUS (Approved or later, Canceled); 404 GIFT_REQUEST_NOT_FOUND.
+ */
+export function askForConsultation(giftRequestId: string): Promise<{ requestedAt: string; chatMessageId: string }> {
+  return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/consultation`, { auth: true });
+}
+
+/** The customer's review of a Completed gift request (the Backend Result of T-06-03). */
+export type Review = {
+  id: string;
+  /** 1 to 5. */
+  stars: number;
+  /** null when none was written. */
+  text: string | null;
+  state: 'waiting' | 'approved' | 'rejected';
+  createdAt: string;
+};
+
+/** GET /api/v1/gift-requests/{giftRequestId}/review — the review in any state, or null. */
+export async function getReview(giftRequestId: string): Promise<Review | null> {
+  const { review } = await get<{ review: Review | null }>(
+    `/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/review`,
+  );
+  return review;
+}
+
+/**
+ * POST /api/v1/gift-requests/{giftRequestId}/review — leaves the review; it starts as waiting.
+ * Refusals: 409 GIFT_REQUEST_NOT_COMPLETED, 409 REVIEW_ALREADY_EXISTS, 400 VALIDATION_FAILED,
+ * 404 GIFT_REQUEST_NOT_FOUND.
+ */
+export function sendReview(giftRequestId: string, stars: number, text: string | null): Promise<Review> {
+  return post(`/api/v1/gift-requests/${encodeURIComponent(giftRequestId)}/review`, {
+    auth: true,
+    body: { stars, text },
+  });
 }

@@ -25,6 +25,8 @@ export const Colors = {
     backgroundSubtle: '#F7F6F3',
     // Figma color/accent/default — taps such as "Log in", "Send again"
     accent: '#2383E2',
+    // Figma color/accent/subtle — "Ask for a consultation"
+    accentSubtle: '#DDEBF1',
     // Figma color/danger/default — field errors
     danger: '#E03E3E',
     // Figma color/success/default — "A new code was sent to your e-mail."
@@ -46,6 +48,7 @@ export const Colors = {
     textOnInverse: '#141210',
     backgroundSubtle: '#1C1916',
     accent: '#529CCA',
+    accentSubtle: '#1E2D36',
     danger: '#FF7369',
     success: '#4DAB9A',
     border: '#322C28',
@@ -65,6 +68,16 @@ export const StatusColors = {
   ready_for_pickup: '#DDEDEA',
   completed: '#E9E5E3',
   canceled: '#FBE4E4',
+} as const;
+
+/**
+ * The state pills of the customer's own review (T-06-06; Figma color/warning/subtle,
+ * color/success/subtle, color/danger/subtle); their text is color/text/primary.
+ */
+export const ReviewStateColors = {
+  waiting: '#FBF3DB',
+  approved: '#DDEDEA',
+  rejected: '#FBE4E4',
 } as const;
 
 export const RadiusFull = 9999;

@@ -69,6 +69,33 @@ describe('the mock API (dev only)', () => {
     expect(d.timeline.at(-1)?.status).toBe('canceled');
   });
 
+  it('T-08-02: a consultation once per Signature or Prestige request while Registered or In Progress', () => {
+    const { accessToken } = loginAnna();
+    const classic = '00000000-0000-4000-8000-00000000b002';
+    expect(code(post(`/api/v1/gift-requests/${classic}/consultation`, undefined, accessToken))).toBe('CONSULTATION_NOT_IN_TIER');
+    const ready = '00000000-0000-4000-8000-00000000b003';
+    expect(code(post(`/api/v1/gift-requests/${ready}/consultation`, undefined, accessToken))).toBe('CONSULTATION_NOT_IN_STATUS');
+    const signature = '00000000-0000-4000-8000-00000000b001';
+    expect(post(`/api/v1/gift-requests/${signature}/consultation`, undefined, accessToken).status).toBe(201);
+    expect(code(post(`/api/v1/gift-requests/${signature}/consultation`, undefined, accessToken))).toBe('CONSULTATION_ALREADY_REQUESTED');
+    const d = get(`/api/v1/gift-requests/${signature}`, accessToken).body as { consultationRequestedAt: string | null };
+    expect(d.consultationRequestedAt).not.toBeNull();
+  });
+
+  it('T-06-03: one review of a Completed gift request, waiting, read back; refusals', () => {
+    const { accessToken } = loginAnna();
+    const registered = '00000000-0000-4000-8000-00000000b001';
+    expect(code(post(`/api/v1/gift-requests/${registered}/review`, { stars: 5 }, accessToken))).toBe('GIFT_REQUEST_NOT_COMPLETED');
+    const completed = '00000000-0000-4000-8000-00000000b004';
+    expect(get(`/api/v1/gift-requests/${completed}/review`, accessToken).body).toEqual({ review: null });
+    expect(code(post(`/api/v1/gift-requests/${completed}/review`, { stars: 6 }, accessToken))).toBe('VALIDATION_FAILED');
+    const r = post(`/api/v1/gift-requests/${completed}/review`, { stars: 4, text: '  ' }, accessToken);
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ stars: 4, text: null, state: 'waiting' });
+    expect(code(post(`/api/v1/gift-requests/${completed}/review`, { stars: 5 }, accessToken))).toBe('REVIEW_ALREADY_EXISTS');
+    expect(get(`/api/v1/gift-requests/${completed}/review`, accessToken).body).toMatchObject({ review: { stars: 4 } });
+  });
+
   it('registers, then verifies with the code', () => {
     expect(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }).status).toBe(201);
     expect(code(post('/api/v1/auth/register', { fullName: 'Lilit', email: 'lilit@nver.test', password: 'password1' }))).toBe('EMAIL_ALREADY_REGISTERED');

@@ -119,6 +119,7 @@ function seedGiftRequests(): GiftRequest[] {
     hasUnreadMessage: false,
     pickup: null,
     payment: null,
+    consultationRequestedAt: null,
   };
   /** The timeline of T-05-05: every status up to `upTo`, a day apart from `from`. */
   const tl = (from: string, ...statuses: string[]) =>
@@ -142,6 +143,8 @@ const state = {
   comments: seedComments(),
   /** The requests for alternatives (T-03-06); the customer cannot read them back. */
   alternatives: [] as Record<string, unknown>[],
+  /** giftRequestId → the customer's review (T-06-03); the Completed seed request has none. */
+  reviews: new Map<string, Record<string, unknown>>(),
   /** refreshToken → e-mail; removed at logout. */
   refreshTokens: new Map<string, string>(),
   /** Accounts whose password-reset code is still good (no expiry or tries in the mock). */
@@ -155,6 +158,7 @@ export function resetMockServer() {
   state.giftOptions = seedGiftOptions();
   state.comments = seedComments();
   state.alternatives = [];
+  state.reviews.clear();
   state.refreshTokens.clear();
   state.resetCodes.clear();
 }
@@ -420,6 +424,7 @@ export function handleMockRequest(
         createdAt: new Date().toISOString(),
         pickup: null,
         payment: null,
+        consultationRequestedAt: null,
       };
       created.timeline = [{ status: 'registered', reachedAt: created.createdAt }];
       for (const f of ['hobbies', 'avoid', 'inspirationText', 'recipientGender'])
@@ -427,6 +432,19 @@ export function handleMockRequest(
       state.giftRequests.push(created);
       return ok(details(created), 201);
     }
+  }
+  // T-08-02 — the customer asks for a consultation, once per Signature or Prestige gift request
+  // while Registered or In Progress. The mock has no chat: the line in the chat is not kept.
+  const consultPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/consultation$/.exec(path) : null;
+  if (user && consultPath) {
+    const g = state.giftRequests.find((x) => x.id === consultPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    if (g.consultationRequestedAt) return error(409, 'CONSULTATION_ALREADY_REQUESTED', path);
+    if (!['signature', 'prestige'].includes(g.tier as string)) return error(409, 'CONSULTATION_NOT_IN_TIER', path);
+    if (!['registered', 'in_progress'].includes(g.status as string)) return error(409, 'CONSULTATION_NOT_IN_STATUS', path);
+    const requestedAt = new Date().toISOString();
+    g.consultationRequestedAt = requestedAt;
+    return ok({ requestedAt, chatMessageId: uuid() }, 201);
   }
   // T-05-06 — the customer cancels their gift request while Registered, In Progress or Approved.
   const cancelPath = user && method === 'POST' ? /^\/api\/v1\/gift-requests\/([^/]+)\/cancel$/.exec(path) : null;
@@ -502,6 +520,24 @@ export function handleMockRequest(
     const r = { id: uuid(), note, createdAt: new Date().toISOString() };
     state.alternatives.push({ ...r, giftRequestId: g.id });
     return ok(r, 201);
+  }
+
+  // T-06-03 — the customer's review of a Completed gift request: one, final, starts as waiting.
+  const reviewPath = user ? /^\/api\/v1\/gift-requests\/([^/]+)\/review$/.exec(path) : null;
+  if (user && reviewPath && (method === 'GET' || method === 'POST')) {
+    const g = state.giftRequests.find((x) => x.id === reviewPath[1] && x.customerId === user.id);
+    if (!g) return error(404, 'GIFT_REQUEST_NOT_FOUND', path);
+    if (method === 'GET') return ok({ review: state.reviews.get(g.id) ?? null });
+    if (g.status !== 'completed') return error(409, 'GIFT_REQUEST_NOT_COMPLETED', path);
+    if (state.reviews.has(g.id)) return error(409, 'REVIEW_ALREADY_EXISTS', path);
+    const stars = b.stars;
+    if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5)
+      return error(400, 'VALIDATION_FAILED', path, [{ field: 'stars', errors: ['a whole number from 1 to 5'] }]);
+    const text = typeof b.text === 'string' && b.text.trim() ? b.text.trim() : null;
+    if (text && text.length > 500) return error(400, 'VALIDATION_FAILED', path, [{ field: 'text', errors: ['up to 500 characters'] }]);
+    const review = { id: uuid(), stars, text, state: 'waiting', createdAt: new Date().toISOString() };
+    state.reviews.set(g.id, review);
+    return ok(review, 201);
   }
 
   // T-03-05 — the gift options of the customer's own gift request.

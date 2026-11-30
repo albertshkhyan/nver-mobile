@@ -10,7 +10,9 @@ import {
   type RequestAnswersData,
 } from '@/components/gift-request/request-answers';
 import { CancelSection } from '@/components/gift-request/cancel-section';
+import { ConsultationSection } from '@/components/gift-request/consultation-section';
 import { GiftOptionsSection } from '@/components/gift-request/gift-options-section';
+import { ReviewSection } from '@/components/gift-request/review-section';
 import { PickupSection, StatusSection } from '@/components/gift-request/status-section';
 import { StandardState } from '@/components/standard-state';
 import { ThemedText } from '@/components/themed-text';
@@ -23,10 +25,13 @@ import { useScreenData } from '@/hooks/use-screen-data';
 import { protectedImage } from '@/lib/api/client';
 import {
   askForAlternatives,
+  askForConsultation,
   cancelGiftRequest,
   getGiftRequest,
+  getReview,
   listComments,
   listGiftOptions,
+  sendReview,
   writeComment,
   type GiftOption,
   type GiftOptionComment,
@@ -64,7 +69,7 @@ export function detailsData(g: GiftRequestDetails): RequestAnswersData {
  * and "occasion · who" as the title. No bar at the bottom; nothing can be edited; no order ID.
  *
  * The sections, top to bottom (F-02 BR-20, BR-21). Built: 1 and 2 (T-05-07), 5 (T-03-09, T-03-10),
- * 3 and 4 (T-02-14), 8 (T-05-10);
+ * "Ask for a consultation" (T-08-03), 3 and 4 (T-02-14), 7 (T-06-06), 8 (T-05-10);
  * the others are built by their own tasks in the places marked below, and until then are not on
  * the screen:
  *   1 the status and the timeline (T-05-07) · 2 the pickup address (T-05-07) · 5 the gift options
@@ -79,12 +84,16 @@ export default function RequestDetailsScreen() {
   // the comments by gift option (T-03-06), so there is one call per gift option.
   const load = useCallback(async () => {
     const [details, giftOptions] = await Promise.all([getGiftRequest(id ?? ''), listGiftOptions(id ?? '')]);
-    const lists = await Promise.all(giftOptions.map((o) => listComments(id ?? '', o.id)));
+    // The review (T-06-06) exists only for a Completed gift request.
+    const [lists, review] = await Promise.all([
+      Promise.all(giftOptions.map((o) => listComments(id ?? '', o.id))),
+      details.status === 'completed' ? getReview(id ?? '') : Promise.resolve(null),
+    ]);
     const comments: Record<string, GiftOptionComment[]> = {};
     giftOptions.forEach((o, i) => {
       comments[o.id] = lists[i];
     });
-    return { ...details, giftOptions, comments };
+    return { ...details, giftOptions, comments, review };
   }, [id]);
   const { data, state, reload } = useScreenData(load);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -128,6 +137,31 @@ export default function RequestDetailsScreen() {
     } catch (error) {
       sending.fail(error);
       return false;
+    }
+  };
+
+  // "Ask for a consultation" (T-08-03): sent at once, with no question. The screen reads the gift
+  // request again, which then has consultationRequestedAt and shows "Consultation requested" in
+  // place of the button. A refusal (409 CONSULTATION_ALREADY_REQUESTED, CONSULTATION_NOT_IN_TIER,
+  // CONSULTATION_NOT_IN_STATUS) has no text of its own: the standard error.
+  const askConsultation = async () => {
+    try {
+      await sending.run(() => askForConsultation(id ?? ''));
+      reload();
+    } catch (error) {
+      sending.fail(error);
+    }
+  };
+
+  // "Send review" (T-06-06): the screen reads the gift request again, which then shows the sent
+  // review, read only, waiting for approval. A refusal (409 REVIEW_ALREADY_EXISTS,
+  // GIFT_REQUEST_NOT_COMPLETED, 400 VALIDATION_FAILED) has no text of its own: the standard error.
+  const review = async (stars: number, text: string | null) => {
+    try {
+      await sending.run(() => sendReview(id ?? '', stars, text));
+      reload();
+    } catch (error) {
+      sending.fail(error);
     }
   };
 
@@ -183,6 +217,12 @@ export default function RequestDetailsScreen() {
                 onAskForAlternatives={askAlternatives}
               />
               {/* "Ask for a consultation" — T-08-03, Signature and Prestige */}
+              <ConsultationSection
+                tier={data.tier}
+                status={data.status}
+                requestedAt={data.consultationRequestedAt}
+                onAsk={askConsultation}
+              />
               {/* 6 · Chat — T-07-06 */}
               <View style={styles.section} testID="section your request">
                 <SectionHeading title="Your request" />
@@ -190,6 +230,7 @@ export default function RequestDetailsScreen() {
               </View>
               <TierSection tier={data.tier} />
               {/* 7 · Review — T-06-06, once Completed */}
+              {data.status === 'completed' ? <ReviewSection review={data.review} onSend={review} /> : null}
               {/* 8 · Cancel — T-05-10, while cancelling is allowed */}
               <CancelSection status={data.status} onCancel={cancel} />
             </View>
