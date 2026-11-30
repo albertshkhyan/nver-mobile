@@ -89,7 +89,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             ...(config.plugins ?? []),
             '@react-native-firebase/app',
             '@react-native-firebase/messaging',
-            ['expo-build-properties', { ios: { useFrameworks: 'static' } }],
+            // react-native-firebase 27 resolves Firebase through Swift Package Manager, which needs
+            // dynamic frameworks: with static ones `pod install` stops (SPM + static linkage).
+            ['expo-build-properties', { ios: { useFrameworks: 'dynamic' } }],
           ],
         }
       : {}),

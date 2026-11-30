@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
-import { PermissionsAndroid, Platform } from 'react-native';
+import { Alert, PermissionsAndroid, Platform, Share, TurboModuleRegistry } from 'react-native';
 
 import { USE_MOCK_API } from '@/lib/api/client';
 import { registerPushDevice, unregisterPushDevice } from '@/lib/api/push';
@@ -22,6 +22,9 @@ import { registerPushDevice, unregisterPushDevice } from '@/lib/api/push';
 
 const ASKED_KEY = 'nver.push.asked';
 
+/** The native module of @react-native-firebase/app (its APP_NATIVE_MODULE). */
+const FIREBASE_NATIVE_MODULE = 'NativeRNFBTurboApp';
+
 type Messaging = ReturnType<typeof import('@react-native-firebase/messaging').getMessaging>;
 
 let cached: Messaging | null | undefined;
@@ -32,6 +35,9 @@ export function messaging(): Messaging | null {
   cached = null;
   if (Platform.OS === 'web' || USE_MOCK_API) return cached;
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return cached; // Expo Go
+  // No Firebase native module (Expo Go, a build without the config files): requiring the package
+  // would throw while it loads, which React Native reports as a fatal error even inside try.
+  if (!TurboModuleRegistry.get(FIREBASE_NATIVE_MODULE)) return cached;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getApp } = require('@react-native-firebase/app') as typeof import('@react-native-firebase/app');
@@ -46,6 +52,34 @@ export function messaging(): Messaging | null {
 }
 
 const platform = () => (Platform.OS === 'ios' ? 'ios' : 'android') as 'ios' | 'android';
+
+/**
+ * Development builds: the FCM token in the Metro log, so a test push can be sent to this phone
+ * from the Firebase console ("Send test message"). The API log blanks it like every token.
+ */
+function logToken(token: string): void {
+  if (!__DEV__ || process.env.JEST_WORKER_ID != null) return;
+  console.log(`[push] FCM token ${token}`);
+  showTokenOnce(token);
+}
+
+// TEMPORARY (testing T-09-04): an alert with the token, once per app start, whose button opens
+// the share sheet — its "Copy" puts the token on the clipboard. Remove before merging.
+let tokenShown = false;
+function showTokenOnce(token: string): void {
+  if (tokenShown) return;
+  tokenShown = true;
+  Alert.alert('FCM token (dev)', token, [
+    { text: 'Close', style: 'cancel' },
+    { text: 'Copy token', onPress: () => void Share.share({ message: token }).catch(() => undefined) },
+  ]);
+}
+
+/** Gives the token to the server (PUT /api/v1/push/device). */
+async function sendToken(token: string): Promise<void> {
+  logToken(token);
+  await registerPushDevice(token, platform());
+}
 
 /** Whether the customer allowed push notifications on this phone. */
 async function allowed(m: Messaging): Promise<boolean> {
@@ -62,7 +96,7 @@ export async function registerThisPhone(): Promise<void> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getToken } = require('@react-native-firebase/messaging') as typeof import('@react-native-firebase/messaging');
-    await registerPushDevice(await getToken(m), platform());
+    await sendToken(await getToken(m));
   } catch {
     // No push for this phone until the next login or the next token.
   }
@@ -120,8 +154,16 @@ export function listenForPushes(open: (giftRequestId: string) => void): () => vo
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const fm = require('@react-native-firebase/messaging') as typeof import('@react-native-firebase/messaging');
   const offToken = fm.onTokenRefresh(m, (token) => {
-    registerPushDevice(token, platform()).catch(() => undefined);
+    sendToken(token).catch(() => undefined);
   });
+  // Development builds: a push that arrives while the app is open shows no notification (the card
+  // asks for none); the log line shows that it arrived.
+  const offMessage =
+    __DEV__ && process.env.JEST_WORKER_ID == null
+      ? fm.onMessage(m, async (message) => {
+          console.log(`[push] received while open ${JSON.stringify({ notification: message.notification, data: message.data })}`);
+        })
+      : () => undefined;
   const offOpened = fm.onNotificationOpenedApp(m, (message) => {
     const id = giftRequestOf(message);
     if (id) open(id);
@@ -134,6 +176,7 @@ export function listenForPushes(open: (giftRequestId: string) => void): () => vo
     .catch(() => undefined);
   return () => {
     offToken();
+    offMessage();
     offOpened();
   };
 }

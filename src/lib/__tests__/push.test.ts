@@ -31,12 +31,19 @@ jest.mock('@react-native-firebase/app', () => ({ getApp: jest.fn() }));
 type Push = typeof import('@/lib/push');
 let push: Push;
 let api: { registerPushDevice: jest.Mock<AnyFn>; unregisterPushDevice: jest.Mock<AnyFn> };
+let nativeFirebase: boolean;
 
 beforeEach(() => {
   jest.resetModules();
   jest.clearAllMocks();
   mockStore.clear();
   mockEnv.executionEnvironment = 'bare';
+  nativeFirebase = true;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { TurboModuleRegistry } = require('react-native') as typeof import('react-native');
+  jest
+    .spyOn(TurboModuleRegistry, 'get')
+    .mockImplementation(((name: string) => (name === 'NativeRNFBTurboApp' && nativeFirebase ? {} : null)) as never);
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   push = require('@/lib/push');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -65,6 +72,19 @@ describe('T-09-04 push notifications', () => {
     await push.askOnce();
     expect(push.messaging()).toBeNull();
     expect(mockFm.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('no Firebase native module (Expo Go, a build without the config files): Firebase is not loaded, nothing is asked', async () => {
+    nativeFirebase = false;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const app = require('@react-native-firebase/app') as { getApp: jest.Mock<AnyFn> };
+    await push.askOnce();
+    await push.registerThisPhone();
+    expect(push.messaging()).toBeNull();
+    expect(app.getApp).not.toHaveBeenCalled();
+    expect(mockFm.getMessaging).not.toHaveBeenCalled();
+    expect(mockFm.requestPermission).not.toHaveBeenCalled();
+    expect(api.registerPushDevice).not.toHaveBeenCalled();
   });
 
   it('a tap opens the gift request of data.giftRequestId; a new token goes to the server', async () => {
