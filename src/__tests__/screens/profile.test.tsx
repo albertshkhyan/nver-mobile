@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import ChangePasswordScreen from '@/app/change-password';
+import { StandardStateText } from '@/components/standard-state';
 import ProfileScreen from '@/app/(tabs)/profile';
 import { logout } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
@@ -81,6 +82,31 @@ describe('T-01-12 profile', () => {
     expect(endSession).toHaveBeenCalled();
   });
 
+  it('the server refuses the name (400 VALIDATION_FAILED on fullName) → "Enter your full name."', async () => {
+    updateNameMock.mockRejectedValueOnce(new ApiError(400, 'VALIDATION_FAILED', [{ field: 'fullName' }]));
+    await renderProfile();
+    await fireEvent.changeText(screen.getByTestId('Full name input'), 'Anna');
+    await fireEvent.press(screen.getByText('Save'));
+    expect(screen.getByText(AuthText.fullNameEmpty)).toBeTruthy();
+    expect(screen.queryByText('Name saved.')).toBeNull();
+  });
+
+  it('"Full name" stops at 255 characters', async () => {
+    await renderProfile();
+    expect(screen.getByTestId('Full name input').props.maxLength).toBe(255);
+  });
+
+  it.each([
+    ['403 FORBIDDEN', new ApiError(403, 'FORBIDDEN')],
+    ['429 TOO_MANY_REQUESTS', new ApiError(429, 'TOO_MANY_REQUESTS')],
+  ])('saving the name refused with %s → the standard error', async (_, error) => {
+    updateNameMock.mockRejectedValueOnce(error);
+    await renderProfile();
+    await fireEvent.changeText(screen.getByTestId('Full name input'), 'Anna');
+    await fireEvent.press(screen.getByText('Save'));
+    expect(screen.getByText(StandardStateText.failed)).toBeTruthy();
+  });
+
   it('"Password changed." is shown after the change-password screen saved', async () => {
     profileFlow.markPasswordChanged();
     await renderProfile();
@@ -119,6 +145,31 @@ describe('T-01-12 change password', () => {
     await save();
     expect(screen.getByText('Wrong current password.')).toBeTruthy();
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('both password fields stop at 128 characters', () => {
+    expect(screen.getByTestId('Current password input').props.maxLength).toBe(128);
+    expect(screen.getByTestId('New password input').props.maxLength).toBe(128);
+  });
+
+  it.each([
+    ['429 PASSWORD_ATTEMPTS_PAUSED (the pause after 10 wrong passwords)', new ApiError(429, 'PASSWORD_ATTEMPTS_PAUSED', { retryAfterSeconds: 900 }, 900)],
+    ['429 TOO_MANY_REQUESTS', new ApiError(429, 'TOO_MANY_REQUESTS')],
+    ['400 VALIDATION_FAILED on another field', new ApiError(400, 'VALIDATION_FAILED', [{ field: 'currentPassword' }])],
+  ])('refused with %s → the standard error, not logged out', async (_, error) => {
+    changePasswordMock.mockRejectedValueOnce(error);
+    await fill('password123', 'newpassword1');
+    await save();
+    expect(screen.getByText(StandardStateText.failed)).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it('the server refuses a short new password (400 VALIDATION_FAILED on newPassword) → its text', async () => {
+    changePasswordMock.mockRejectedValueOnce(new ApiError(400, 'VALIDATION_FAILED', [{ field: 'newPassword' }]));
+    await fill('password123', 'newpassword1');
+    await save();
+    expect(screen.getByText(AuthText.passwordShort)).toBeTruthy();
   });
 
   it('saved → back to the profile with "Password changed."; the same password is accepted', async () => {
