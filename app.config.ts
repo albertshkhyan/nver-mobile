@@ -1,5 +1,9 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
+// Read at build time by Node; the app's TypeScript setup has no Node types.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { existsSync } = require('fs') as { existsSync: (path: string) => boolean };
+
 /**
  * Release identity on top of app.json. `ios/` is generated from this by `expo prebuild` and is
  * never committed, so every native iOS setting that differs per build lives here.
@@ -35,8 +39,25 @@ function iosBuildNumber(fallback: string | undefined): string {
   return value;
 }
 
+/**
+ * Push notifications (T-09-04) through Firebase Cloud Messaging (Backend T-09-02). The app config
+ * files of the team's Firebase project are not committed: put them, per release channel, at
+ *   firebase/<channel>/GoogleService-Info.plist   (iOS app of that channel's bundle ID)
+ *   firebase/<channel>/google-services.json       (Android app com.nver.app.dev / com.nver.app)
+ * Only when both are there does the build include Firebase (the plugins, static frameworks on
+ * iOS, the push entitlement). Without them the app builds as before and has no push notifications.
+ * The APNs key of the app is uploaded to the Firebase project, not here.
+ */
+function firebase(channel: ReleaseChannel) {
+  const plist = `./firebase/${channel}/GoogleService-Info.plist`;
+  const json = `./firebase/${channel}/google-services.json`;
+  return existsSync(plist) && existsSync(json) ? { plist, json } : null;
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const teamId = process.env.NVER_APPLE_TEAM_ID;
+  const channel = releaseChannel();
+  const push = firebase(channel);
 
   return {
     ...config,
@@ -44,9 +65,35 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: config.slug ?? 'nver',
     ios: {
       ...config.ios,
-      bundleIdentifier: IOS_BUNDLE_IDS[releaseChannel()],
+      bundleIdentifier: IOS_BUNDLE_IDS[channel],
       buildNumber: iosBuildNumber(config.ios?.buildNumber),
       ...(teamId ? { appleTeamId: teamId } : {}),
+      ...(push
+        ? {
+            googleServicesFile: push.plist,
+            entitlements: {
+              ...config.ios?.entitlements,
+              'aps-environment': channel === 'production' ? 'production' : 'development',
+            },
+            infoPlist: {
+              ...config.ios?.infoPlist,
+              UIBackgroundModes: ['remote-notification'],
+            },
+          }
+        : {}),
     },
+    ...(push
+      ? {
+          android: { ...config.android, googleServicesFile: push.json },
+          plugins: [
+            ...(config.plugins ?? []),
+            '@react-native-firebase/app',
+            '@react-native-firebase/messaging',
+            // react-native-firebase 27 resolves Firebase through Swift Package Manager, which needs
+            // dynamic frameworks: with static ones `pod install` stops (SPM + static linkage).
+            ['expo-build-properties', { ios: { useFrameworks: 'dynamic' } }],
+          ],
+        }
+      : {}),
   };
 };

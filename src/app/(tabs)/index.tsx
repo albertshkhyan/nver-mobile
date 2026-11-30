@@ -1,3 +1,5 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { HomeContent, HomeSkeleton, type HomeData } from '@/components/home-content';
@@ -8,6 +10,7 @@ import { listGiftRequests } from '@/lib/api/gift-requests';
 import { listHomeReviews } from '@/lib/api/reviews';
 import { getMe } from '@/lib/api/users';
 import { firstName } from '@/lib/gift-request-format';
+import { askOnce } from '@/lib/push';
 
 /**
  * The profile, the gift requests and the reviews (T-06-04). An empty reviews answer leaves part 4
@@ -26,6 +29,14 @@ async function loadHome(): Promise<HomeData> {
 /** T-01-10 — the home screen (Figma 73:242, 73:106, 82:176, 82:271, 82:384). */
 export default function HomeScreen() {
   const { data, state } = useScreenData(loadHome);
+
+  // T-09-04: the first time a logged-in customer reaches the home screen, the phone asks for push
+  // notifications — once on this phone.
+  useFocusEffect(
+    useCallback(() => {
+      askOnce().catch(() => undefined);
+    }, []),
+  );
 
   return (
     <ThemedView style={styles.screen}>

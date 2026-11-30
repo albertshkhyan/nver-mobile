@@ -65,3 +65,8 @@ AuthKey_*.p8
 # E2E runs (videos, screenshots, logs) — QA evidence, kept out of Git
 /e2e/artifacts/
 __pycache__/
+
+# Firebase app config files of the team project (T-09-04) — never committed
+/firebase/
+GoogleService-Info.plist
+google-services.json
