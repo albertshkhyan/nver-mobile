@@ -204,6 +204,56 @@ describe('T-02-09 the form screen', () => {
     expect(screen.getByText('Step 4 of 6')).toBeTruthy();
   });
 
+  const chipOrder = () =>
+    screen
+      .queryAllByTestId(/^chip /)
+      .map((c) => c.props.testID.replace(/^chip /, ''));
+
+  const toStep2 = async () => {
+    await fireEvent.press(screen.getByTestId('chip Birthday'));
+    await chooseToday();
+    await fireEvent.press(screen.getByText('Next'));
+  };
+
+  it('2. the chips stand in the order of the card: nine on step 1, eight and the gender on step 2', async () => {
+    await render(<NewRequestScreen />);
+    expect(chipOrder()).toEqual(['Birthday', 'Anniversary', 'Wedding', 'New baby', 'Graduation', 'Holiday', 'Thank you', 'Corporate', 'Other']);
+    await toStep2();
+    expect(chipOrder()).toEqual(['Partner', 'Parent', 'Child', 'Sibling', 'Friend', 'Colleague', 'Client', 'Other', 'Female', 'Male']);
+    expect(screen.getByText('Who they are to you')).toBeTruthy();
+    expect(screen.getByText('Gender (optional)')).toBeTruthy();
+  });
+
+  it('5. step 2: nothing entered marks both; 121 is out of range; Other stops at 100', async () => {
+    await render(<NewRequestScreen />);
+    await toStep2();
+    await fireEvent.press(screen.getByText('Next'));
+    expect(screen.getByText('Choose who they are to you.')).toBeTruthy();
+    expect(screen.getByText('Enter an age.')).toBeTruthy();
+    expect(screen.getByText('Step 2 of 6')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('chip Other'));
+    expect(screen.getByTestId('Other recipient input').props.maxLength).toBe(100);
+    await fireEvent.changeText(screen.getByTestId('Age input'), '121');
+    await fireEvent.press(screen.getByText('Next'));
+    expect(screen.getByText('Enter who they are to you.')).toBeTruthy();
+    expect(screen.getByText('Enter an age from 0 to 120.')).toBeTruthy();
+    expect(screen.getByText('Step 2 of 6')).toBeTruthy();
+  });
+
+  it('7. step 3: the two optional boxes stop at 500 and count n/500', async () => {
+    await render(<NewRequestScreen />);
+    await toStep2();
+    await fireEvent.press(screen.getByTestId('chip Parent'));
+    await fireEvent.changeText(screen.getByTestId('Age input'), '0');
+    await fireEvent.press(screen.getByText('Next'));
+    for (const label of ['Hobbies (optional)', 'What to avoid (optional)']) {
+      expect(screen.getByTestId(`${label} input`).props.maxLength).toBe(500);
+      await fireEvent.changeText(screen.getByTestId(`${label} input`), 'Chess');
+      expect(screen.getByTestId(`${label} counter`).props.children).toBe('5/500');
+    }
+  });
+
   it('× with no answers leaves at once', async () => {
     await render(<NewRequestScreen />);
     await fireEvent.press(screen.getByTestId('form close'));
