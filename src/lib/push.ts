@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
-import { Alert, PermissionsAndroid, Platform, Share, TurboModuleRegistry } from 'react-native';
+import { PermissionsAndroid, Platform, TurboModuleRegistry } from 'react-native';
 
 import { USE_MOCK_API } from '@/lib/api/client';
 import { registerPushDevice, unregisterPushDevice } from '@/lib/api/push';
@@ -60,19 +60,6 @@ const platform = () => (Platform.OS === 'ios' ? 'ios' : 'android') as 'ios' | 'a
 function logToken(token: string): void {
   if (!__DEV__ || process.env.JEST_WORKER_ID != null) return;
   console.log(`[push] FCM token ${token}`);
-  showTokenOnce(token);
-}
-
-// TEMPORARY (testing T-09-04): an alert with the token, once per app start, whose button opens
-// the share sheet — its "Copy" puts the token on the clipboard. Remove before merging.
-let tokenShown = false;
-function showTokenOnce(token: string): void {
-  if (tokenShown) return;
-  tokenShown = true;
-  Alert.alert('FCM token (dev)', token, [
-    { text: 'Close', style: 'cancel' },
-    { text: 'Copy token', onPress: () => void Share.share({ message: token }).catch(() => undefined) },
-  ]);
 }
 
 /** Gives the token to the server (PUT /api/v1/push/device). */
